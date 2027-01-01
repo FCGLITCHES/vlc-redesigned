@@ -1,0 +1,46 @@
+<Project>
+  <!-- libVLC 3's Direct3D 11 output turns BT.2020 video (HDR, UHD) into RGB with two wrong numbers in the row for green:
+       -0.127007 and -0.440988 where BT.2020 asks for -0.187326 and -0.650424 (the other rows are right). Greens came out
+       12 to 19 % too dark and reds slightly orange; the average colour error on an HDR screen was 5.6 (dE ITP), and is 1.9 with
+       the right numbers (measured 2027-01-01 with a chart of 24 known colours). The file that ships gets the right ones.
+       Each pair must be there exactly once, so an update of libVLC that changes the file stops the build here. -->
+  <UsingTask TaskName="PatchFloats" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true" />
+      <Target ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        byte[] d = File.ReadAllBytes(Source);
+        byte[] from = new byte[8], to = new byte[8];
+        Buffer.BlockCopy(new[] { -0.127007098661f, -0.440987687946f }, 0, from, 0, 8);
+        Buffer.BlockCopy(new[] { -0.187326104219f, -0.650424318506f }, 0, to, 0, 8);
+        int at = -1, found = 0;
+        for (int i = 0; i + 8 <= d.Length; i++)
+        {
+            int k = 0;
+            while (k < 8 && d[i + k] == from[k]) k++;
+            if (k == 8) { at = i; found++; }
+        }
+        if (found != 1) { Log.LogError("The BT.2020 numbers were found " + found + " times in " + Source + ", not once."); return false; }
+        Array.Copy(to, 0, d, at, 8);
+        Directory.CreateDirectory(Path.GetDirectoryName(Target));
+        File.WriteAllBytes(Target, d);
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="FixLibVlcColour" AfterTargets="CollectVlcFilesToCopyWindows">
+    <ItemGroup>
+      <_D3D11Output Include="@(Content)" Condition="'%(Filename)%(Extension)' == 'libdirect3d11_plugin.dll'" />
+    </ItemGroup>
+    <Error Condition="'@(_D3D11Output)' == ''" Text="libVLC's Direct3D 11 output is not where it was: LibVlcColour.targets has to be looked at." />
+    <PatchFloats Source="%(_D3D11Output.FullPath)" Target="$(MSBuildProjectDirectory)\$(IntermediateOutputPath)%(_D3D11Output.Link)" />
+    <ItemGroup>
+      <Content Remove="@(_D3D11Output)" />
+      <Content Include="$(MSBuildProjectDirectory)\$(IntermediateOutputPath)%(_D3D11Output.Link)" Link="%(_D3D11Output.Link)" CopyToOutputDirectory="Always" />
+    </ItemGroup>
+  </Target>
+</Project>
