@@ -185,6 +185,9 @@ jobs:
         # Both apps with the sound output the Mac has, a file nobody can play, and a recording of the screen: does the film move?
         run: |
           brew install -q ffmpeg >/dev/null 2>&1; tar xf out/distro-media.tar -C out; m="$PWD/out/distro-media"; bad=0
+          # Another player with the same kind of film, 30 pictures a second: how many of them does the recorder itself see here?
+          mkdir -p out/control; touch out/control/shot-control.png
+          (sleep 3; bash .github/desktop/seen.sh "$PWD/out/control" control) & ffplay -loglevel error -fs -an -autoexit "$m/film.mp4" -t 10 || true; wait
           # Counted once the recording and the photo of the screen are over: on three processors without a graphics card they cost pictures.
           sed "s#^open #&$m/#" .github/desktop/distro.txt | awk '{print} /^shot film/ || /^shot fullscreen/ {print "wait 6000"} /^shot .*60/ {print "wait 2000"}' > out/real.txt
           # real-software: without the Mac's video decoder, which this virtual Mac only imitates.
