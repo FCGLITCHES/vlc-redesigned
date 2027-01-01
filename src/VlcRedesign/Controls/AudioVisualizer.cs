@@ -19,7 +19,7 @@ namespace VlcRedesign.Controls;
 /// second. Paused, it settles and stops asking for frames.
 /// </para>
 /// </summary>
-public sealed class AudioVisualizer : FrameworkElement
+public sealed class AudioVisualizer : DrawnElement
 {
     private const int Bands = AudioSpectrum.Bands;
     private const double GlowRadius = 128; // the lights are drawn at this radius and scaled
@@ -199,7 +199,7 @@ public sealed class AudioVisualizer : FrameworkElement
         for (int i = 0; i < Bands; i++)
         {
             float ambient = (float)(0.10 + 0.07 * Math.Sin(_time * 1.3 + i * 0.31) + 0.05 * Math.Sin(_time * 0.7 - i * 0.17));
-            _target[i] = !playing ? 0 : live ? MathF.Pow(bands[i], 1.35f) : (_spectrum == null || _spectrum.Failed ? ambient : 0);
+            _target[i] = !playing ? 0 : live ? MathF.Pow(bands[i], 1.35f) : (SystemFeatures.FFmpeg && (_spectrum == null || _spectrum.Failed) ? ambient : 0);
         }
         _live = live;
 
@@ -318,16 +318,7 @@ public sealed class AudioVisualizer : FrameworkElement
         DrawGlow(_glowB, _second);
         using (var dc = _vignette.RenderOpen())
         {
-            var vignette = new RadialGradientBrush(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(140, 0, 0, 0))
-            {
-                MappingMode = BrushMappingMode.Absolute,
-                Center = new Point(w / 2, h / 2),
-                GradientOrigin = new Point(w / 2, h / 2),
-                RadiusX = big * 0.62,
-                RadiusY = big * 0.62,
-            };
-            vignette.GradientStops[0].Offset = 0.4;
-            vignette.Freeze();
+            var vignette = Brushwork.RadialAt([new(Color.FromArgb(0, 0, 0, 0), 0.4), new(Color.FromArgb(140, 0, 0, 0), 1)], new Point(w / 2, h / 2), big * 0.62);
             dc.DrawRectangle(vignette, null, new Rect(0, 0, w, h));
         }
 
@@ -361,14 +352,7 @@ public sealed class AudioVisualizer : FrameworkElement
 
     private static void DrawGlow(DrawingVisual layer, Color color)
     {
-        var brush = new RadialGradientBrush(
-            new GradientStopCollection
-            {
-                new(WithAlpha(color, 1), 0),
-                new(WithAlpha(color, 0.35), 0.45),
-                new(WithAlpha(color, 0), 1),
-            });
-        brush.Freeze();
+        var brush = Brushwork.Radial([new(WithAlpha(color, 1), 0), new(WithAlpha(color, 0.35), 0.45), new(WithAlpha(color, 0), 1)]);
         using var dc = layer.RenderOpen();
         dc.DrawEllipse(brush, null, new Point(), GlowRadius, GlowRadius);
     }
@@ -390,21 +374,8 @@ public sealed class AudioVisualizer : FrameworkElement
             pts[k] = new Point(c.X + Math.Cos(angle) * r, c.Y + Math.Sin(angle) * r);
             echo[k] = new Point(c.X + Math.Cos(angle) * re, c.Y + Math.Sin(angle) * re);
         }
-        var fill = new RadialGradientBrush
-        {
-            MappingMode = BrushMappingMode.Absolute,
-            Center = c,
-            GradientOrigin = c,
-            RadiusX = radius * 2,
-            RadiusY = radius * 2,
-            GradientStops =
-            {
-                new(WithAlpha(_accent, 0), 0.5),
-                new(WithAlpha(_accent, 0.5 + 0.3 * _bass), 0.62),
-                new(WithAlpha(_second, 0.25), 1),
-            },
-        };
-        fill.Freeze();
+        var fill = Brushwork.RadialAt(
+            [new(WithAlpha(_accent, 0), 0.5), new(WithAlpha(_accent, 0.5 + 0.3 * _bass), 0.62), new(WithAlpha(_second, 0.25), 1)], c, radius * 2);
         Pens();
         using (var dc = _shape.RenderOpen())
         {
@@ -446,19 +417,15 @@ public sealed class AudioVisualizer : FrameworkElement
         // reflection fading out below. Each bar is then a single rectangle.
         double top = baseY - tall, bottom = baseY + 3 + tall * 0.4, span = bottom - top;
         double at = (baseY - top) / span, gap = (baseY + 3 - top) / span;
-        var bar = new LinearGradientBrush(
-            new GradientStopCollection
-            {
+        _barFill = Brushwork.LinearAt(
+            [
                 new(_light, 0),
                 new(_accent, at),
                 new(WithAlpha(_accent, 0), at),
                 new(WithAlpha(_accent, 0), gap),
                 new(WithAlpha(_accent, 0.35), gap),
                 new(WithAlpha(_accent, 0), 1),
-            })
-        { MappingMode = BrushMappingMode.Absolute, StartPoint = new Point(0, top), EndPoint = new Point(0, bottom) };
-        bar.Freeze();
-        _barFill = bar;
+            ], new Point(0, top), new Point(0, bottom));
         _capFill = Solid(WithAlpha(Mix(_light, _second, 0.4), 0.85));
         _horizonPen = Frozen(new Pen(Gradient(WithAlpha(_light, 0), WithAlpha(_light, 0.5), 0), 1));
     }
@@ -529,14 +496,8 @@ public sealed class AudioVisualizer : FrameworkElement
                     ctx.PolyLineTo(bottom, true, true);
                 }
                 g.Freeze();
-                var brush = new LinearGradientBrush(
-                    new GradientStopCollection
-                    {
-                        new(WithAlpha(colors[layer], 0), 0),
-                        new(WithAlpha(colors[layer], 0.42 + 0.4 * e), 0.5),
-                        new(WithAlpha(colors[layer], 0), 1),
-                    }, 0);
-                brush.Freeze();
+                var brush = Brushwork.Linear(
+                    [new(WithAlpha(colors[layer], 0), 0), new(WithAlpha(colors[layer], 0.42 + 0.4 * e), 0.5), new(WithAlpha(colors[layer], 0), 1)], 0);
                 dc.DrawGeometry(brush, null, g);
             }
         using (_sparkLayer.RenderOpen()) { }
@@ -553,19 +514,16 @@ public sealed class AudioVisualizer : FrameworkElement
 
     private void DrawCover(DrawingContext dc, Point c, double r)
     {
-        var shadow = new RadialGradientBrush(Color.FromArgb(140, 0, 0, 0), Color.FromArgb(0, 0, 0, 0));
-        shadow.Freeze();
+        var shadow = Brushwork.Radial(Color.FromArgb(140, 0, 0, 0), Color.FromArgb(0, 0, 0, 0));
         dc.DrawEllipse(shadow, null, new Point(c.X, c.Y + r * 0.08), r * 1.25, r * 1.25);
         if (_art != null)
         {
-            var art = new ImageBrush(_art) { Stretch = Stretch.UniformToFill };
-            art.Freeze();
+            var art = Brushwork.Picture(_art);
             dc.DrawEllipse(art, null, c, r, r);
         }
         else
         {
-            var disc = new RadialGradientBrush(Mix(_accent, Colors.Black, 0.55), Mix(_accent, Colors.Black, 0.85)) { GradientOrigin = new Point(0.35, 0.3) };
-            disc.Freeze();
+            var disc = Brushwork.Radial(Mix(_accent, Colors.Black, 0.55), Mix(_accent, Colors.Black, 0.85), new Point(0.35, 0.3));
             dc.DrawEllipse(disc, null, c, r, r);
             DrawMonogram(dc, c, r * 0.95);
         }
@@ -577,13 +535,11 @@ public sealed class AudioVisualizer : FrameworkElement
         double radius = rect.Width * 0.14;
         if (_art != null)
         {
-            var art = new ImageBrush(_art) { Stretch = Stretch.UniformToFill };
-            art.Freeze();
+            var art = Brushwork.Picture(_art);
             dc.DrawRoundedRectangle(art, null, rect, radius, radius);
             return;
         }
-        var tile = new LinearGradientBrush(Mix(_accent, Colors.Black, 0.45), Mix(_accent, Colors.Black, 0.8), 45);
-        tile.Freeze();
+        var tile = Brushwork.Linear(Mix(_accent, Colors.Black, 0.45), Mix(_accent, Colors.Black, 0.8), 45);
         dc.DrawRoundedRectangle(tile, null, rect, radius, radius);
         DrawMonogram(dc, new Point(rect.X + rect.Width / 2, rect.Y + rect.Height / 2), rect.Height * 0.5);
     }
@@ -691,12 +647,7 @@ public sealed class AudioVisualizer : FrameworkElement
         return b;
     }
 
-    private static LinearGradientBrush Gradient(Color a, Color b, double angle)
-    {
-        var g = new LinearGradientBrush(a, b, angle);
-        g.Freeze();
-        return g;
-    }
+    private static Brush Gradient(Color a, Color b, double angle) => Brushwork.Linear(a, b, angle);
 
     private static Color WithAlpha(Color c, double a) => Color.FromArgb((byte)Math.Clamp(a * 255, 0, 255), c.R, c.G, c.B);
 

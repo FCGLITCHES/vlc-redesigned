@@ -10,7 +10,7 @@ namespace VlcRedesign.Controls;
 /// Keyboard: arrows step by <see cref="KeyStep"/>, Page Up/Down by ten steps, Home/End to the ends; a double-click
 /// returns to <see cref="ResetValue"/> when one is set.
 /// </summary>
-public sealed class PanelSlider : FrameworkElement
+public sealed class PanelSlider : DrawnElement
 {
     private const double TrackHeight = 16, ThumbWidth = 8, ThumbHeight = 24, Inset = 2;
     private static readonly Pen FocusPen = MakeFocusPen();

@@ -39,7 +39,7 @@ public partial class MainWindow
     private void InitTv()
     {
         _tvBannerTimer.Tick += (_, _) => { _tvBannerTimer.Stop(); if (_tvBanner != null) _tvBanner.Visibility = Visibility.Collapsed; };
-        _tvClock.Tick += (_, _) => { if (_tvList?.IsVisible == true) { _tvList.Items.Refresh(); ShowGuide(_tvGuideFor); } };
+        _tvClock.Tick += (_, _) => { if (_tvList?.IsVisible == true) { RefreshTvRows(); ShowGuide(_tvGuideFor); } };
         _tvClock.Start();
         _player.CurrentChanged += (_, path) =>
         {
@@ -49,7 +49,7 @@ public partial class MainWindow
                 Dispatcher.BeginInvoke(() => ShowTvBanner(c));
             }
             else if (_tvBanner != null) _tvBanner.Visibility = Visibility.Collapsed;
-            _tvList?.Items.Refresh();
+            RefreshTvRows();
         };
     }
 
@@ -186,23 +186,7 @@ public partial class MainWindow
         var shown = ShownChannels();
         if (_libCount != null) _libCount.Text = $"{shown.Count:N0} channel{(shown.Count == 1 ? "" : "s")}";
         TvRow.Build = TvChannelRow;
-        var list = new ListBox
-        {
-            ItemsSource = shown, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Focusable = false,
-            ItemTemplate = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(TvRow)) },
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-        };
-        list.Resources.Add(typeof(ScrollViewer), new Style(typeof(ScrollViewer), (Style)FindResource("PanelScroll")));
-        ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
-        VirtualizingPanel.SetIsVirtualizing(list, true);
-        VirtualizingPanel.SetVirtualizationMode(list, VirtualizationMode.Recycling);
-        VirtualizingPanel.SetScrollUnit(list, ScrollUnit.Pixel);
-        // The rows draw themselves; the list's own selection and hover colours stay out of it.
-        var plain = new Style(typeof(ListBoxItem));
-        var bare = new ControlTemplate(typeof(ListBoxItem)) { VisualTree = new FrameworkElementFactory(typeof(ContentPresenter)) };
-        plain.Setters.Add(new Setter(TemplateProperty, bare));
-        plain.Setters.Add(new Setter(FocusableProperty, false));
-        list.ItemContainerStyle = plain;
+        var list = TvRows(shown);
         Grid.SetRow(list, 1);
         page.Children.Add(list);
         _tvList = list;
@@ -552,7 +536,7 @@ public sealed class TvSourceDialog : ThemedDialog
         var guide = Field("Program guide link (XMLTV), if the list doesn't name one", out _guide);
         guide.Margin = new Thickness(1, 10, 1, 0);
         s.Children.Add(guide);
-        s.Children.Add(Note("Links and passwords are kept encrypted for your Windows account.", 14));
+        s.Children.Add(Note(SystemFeatures.Words("Links and passwords are kept encrypted for your Windows account."), 14));
         Body = s;
         CanSave = false;
         _link.TextChanged += (_, _) => CanSave = _link.Text.Trim().Length > 0;

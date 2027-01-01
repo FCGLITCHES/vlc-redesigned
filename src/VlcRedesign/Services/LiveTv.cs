@@ -37,20 +37,11 @@ public sealed class TvSource
     public string GuideSecret { get; set; } = "";
 
     public static TvSource Create(string name, string link, string guide) =>
-        new() { Name = name, Secret = Protect(link), GuideSecret = guide.Length > 0 ? Protect(guide) : "" };
+        new() { Name = name, Secret = Secrets.Protect(link), GuideSecret = guide.Length > 0 ? Secrets.Protect(guide) : "" };
 
-    public string? Link => Reveal(Secret);
-    public string? Guide => Reveal(GuideSecret);
+    public string? Link => Secrets.Reveal(Secret);
+    public string? Guide => Secrets.Reveal(GuideSecret);
 
-    private static string Protect(string text) =>
-        Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(text), null, DataProtectionScope.CurrentUser));
-
-    private static string? Reveal(string secret)
-    {
-        if (secret.Length == 0) return null;
-        try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(secret), null, DataProtectionScope.CurrentUser)); }
-        catch (Exception ex) when (ex is CryptographicException or FormatException) { return null; }
-    }
 }
 
 /// <summary>Live TV: channel lists (M3U, or an Xtream account) and programme guides (XMLTV, plain or gzip).</summary>

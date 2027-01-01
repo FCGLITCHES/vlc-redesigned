@@ -1,0 +1,60 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The player for Linux and macOS: the sources of ../VlcRedesign on Avalonia. Compat/ gives the WPF names those
+       sources use; Platform/ holds what differs by system. It runs on Windows too, which is how it is developed. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>VlcRedesign</AssemblyName>
+    <RootNamespace>VlcRedesign</RootNamespace>
+    <Product>VLC Media Player</Product>
+    <Version>1.1.0</Version>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);DESKTOP_PORT</DefineConstants>
+    <ApplicationIcon>..\VlcRedesign\Assets\app.ico</ApplicationIcon>
+    <StartupObject>VlcRedesign.Program</StartupObject>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Nullability differs between the two toolkits; the shared sources are checked by the WPF build. -->
+    <NoWarn>$(NoWarn);CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8619;CS8620;CS8622;CS8625;CS8765;CS8767;CS8714;CS8621;CS8629;CS0649;CS0169;CS0414;CS0067;CA2022;CA1416;AVLN5001;AVLN3001;CS8605;CS0108;CS9113</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Simple" Version="12.2.2" />
+    <PackageReference Include="LibVLCSharp" Version="3.10.1" />
+    <PackageReference Include="Sdcb.FFmpeg" Version="7.0.0" />
+  </ItemGroup>
+  <!-- Windows, for development. Linux uses the system's libVLC, macOS the one inside VLC.app. -->
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows')) And ('$(RuntimeIdentifier)' == '' Or $(RuntimeIdentifier.StartsWith('win')))">
+    <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24" />
+    <PackageReference Include="Sdcb.FFmpeg.runtime.windows-x64" Version="7.0.0" />
+  </ItemGroup>
+  <PropertyGroup>
+    <VlcWindowsX86Enabled>false</VlcWindowsX86Enabled>
+    <VlcWindowsArm64Enabled>false</VlcWindowsArm64Enabled>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <Shared>..\VlcRedesign\</Shared>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="**\*.cs" Exclude="bin\**;obj\**" />
+    <Compile Include="$(Shared)**\*.cs" Exclude="$(Shared)bin\**;$(Shared)obj\**" LinkBase="Shared" />
+    <!-- Windows only: native video, screen recording, tray, shell. Platform/ has what stands in for them. -->
+    <Compile Remove="$(Shared)App.xaml.cs;$(Shared)Program.cs;$(Shared)AssemblyInfo.cs;$(Shared)WpfNames.cs" />
+    <Compile Remove="$(Shared)AreaPicker.cs;$(Shared)RecordingBar.cs;$(Shared)MainWindow.NativeVideo.cs;$(Shared)MainWindow.ScreenCapture.cs;$(Shared)MainWindow.Audit.cs;$(Shared)MainWindow.Frame.cs;$(Shared)MainWindow.Tray.cs;$(Shared)MainWindow.Test.Windows.cs" />
+    <Compile Remove="$(Shared)Controls\SvgIcon.cs;$(Shared)Controls\Brushwork.cs;$(Shared)CaptureDialog.cs;$(Shared)LightDismiss.cs" />
+    <Compile Remove="$(Shared)Services\D3D11Interop.cs;$(Shared)Services\HandleCensus.cs;$(Shared)Services\LoopbackAudio.cs;$(Shared)Services\MediaControls.cs" />
+    <Compile Remove="$(Shared)Services\ScreenCapture.cs;$(Shared)Services\ScreenRecorder.cs;$(Shared)Services\ShellThumbnails.cs;$(Shared)Services\TrayIcon.cs" />
+    <Compile Remove="$(Shared)Services\CaptureDevices.cs;$(Shared)Services\Warmup.cs;$(Shared)Services\Native.cs;$(Shared)Services\NaturalComparer.cs;$(Shared)Services\SystemFeatures.cs;$(Shared)Services\OtherAudio.cs;$(Shared)Services\FileProperties.cs;$(Shared)Services\Secrets.cs" />
+    <AvaloniaResource Include="$(Shared)Assets\**" Link="Assets\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

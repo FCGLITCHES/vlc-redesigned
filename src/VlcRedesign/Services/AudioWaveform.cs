@@ -37,7 +37,7 @@ public sealed unsafe class AudioWaveform
     /// </summary>
     public static AudioWaveform? Start(string? path, Action<float[], bool> report)
     {
-        if (string.IsNullOrEmpty(path) || !System.IO.Path.IsPathRooted(path) || !File.Exists(path)) return null;
+        if (!SystemFeatures.FFmpeg || string.IsNullOrEmpty(path) || !System.IO.Path.IsPathRooted(path) || !File.Exists(path)) return null;
         string key = CacheKey(path);
         lock (Cache)
             if (Cache.TryGetValue(key, out var hit)) { report(hit, true); return null; }

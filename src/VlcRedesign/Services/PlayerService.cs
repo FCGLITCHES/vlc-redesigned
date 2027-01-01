@@ -824,7 +824,7 @@ public sealed partial class PlayerService : IDisposable
         if (Interlocked.Exchange(ref _durationWorker, 1) == 0)
         {
             var thread = new Thread(ReadDurations) { IsBackground = true, Name = "Durations" };
-            thread.SetApartmentState(ApartmentState.STA);
+            thread.TrySetApartmentState(ApartmentState.STA);
             thread.Start();
         }
         return null;
@@ -835,16 +835,12 @@ public sealed partial class PlayerService : IDisposable
 
     private void ReadDurations()
     {
-        var shellType = Type.GetTypeFromProgID("Shell.Application");
-        if (shellType == null) return;
-        dynamic shell = Activator.CreateInstance(shellType)!;
+        if (FileProperties.Open() is not { } shell) return;
         foreach (var path in _durationRequests.GetConsumingEnumerable())
         {
             try
             {
-                dynamic? folder = shell.NameSpace(Path.GetDirectoryName(path));
-                dynamic? item = folder?.ParseName(Path.GetFileName(path));
-                object? value = item?.ExtendedProperty("System.Media.Duration");
+                object? value = shell.Of(path)?.Invoke("System.Media.Duration");
                 if (value != null && Convert.ToUInt64(value) is ulong ticks && ticks > 0)
                 {
                     lock (_durations) _durations[path] = (long)(ticks / 10_000);
@@ -931,7 +927,7 @@ public sealed partial class PlayerService : IDisposable
         bool software = _softwareItems.Contains(path) || keepSubtitles is { Count: > 0 } || (SubtitlesExpected?.Invoke(path) ?? false);
         string? chosen = MediaOptions.LastOrDefault(o => o.StartsWith(":avcodec-hw=", StringComparison.Ordinal));
         if (software) media.AddOption(":avcodec-hw=none");
-        else if (chosen == null) media.AddOption(":avcodec-hw=d3d11va");
+        else if (chosen == null) media.AddOption(":avcodec-hw=" + SystemFeatures.HardwareDecoder);
         _hardwareActive = !software && chosen != ":avcodec-hw=none";
         // libVLC's hurry-up (skip and withhold pictures once the decoder runs late) never recovered 4K60 hardware decoding
         // after a 600 ms stall: 13-14 pictures a second for as long as it played. Without it the late pictures are
@@ -1002,7 +998,7 @@ public sealed partial class PlayerService : IDisposable
             if (native)
             {
                 // Subtitle compositing belongs to the native output and does not require a software decoder.
-                media.AddOption(chosen ?? ":avcodec-hw=d3d11va");
+                media.AddOption(chosen ?? ":avcodec-hw=" + SystemFeatures.HardwareDecoder);
                 media.AddOption(":vout=direct3d11");
                 SetOutputHdrMode(hdrMode);
                 _hardwareActive = chosen != ":avcodec-hw=none";
@@ -1101,7 +1097,7 @@ public sealed partial class PlayerService : IDisposable
                 if (NativeOutput)
                 {
                     // Subtitle compositing belongs to the native output and does not require a software decoder.
-                    media.AddOption(chosen ?? ":avcodec-hw=d3d11va");
+                    media.AddOption(chosen ?? ":avcodec-hw=" + SystemFeatures.HardwareDecoder);
                     media.AddOption(":vout=direct3d11");
                     SetOutputHdrMode(hdrMode);
                     _hardwareActive = chosen != ":avcodec-hw=none";

@@ -44,7 +44,7 @@ public sealed class ScrubPreview : IDisposable
             _framePending = true;
             _ui.BeginInvoke(Publish, DispatcherPriority.Render);
         };
-        _throttle = new DispatcherTimer(TimeSpan.FromMilliseconds(90), DispatcherPriority.Input, (_, _) => Pump(), ui) { IsEnabled = false };
+        _throttle = new DispatcherTimer(TimeSpan.FromMilliseconds(90), DispatcherPriority.Input, callback: (_, _) => Pump(), dispatcher: ui) { IsEnabled = false };
     }
 
     /// <summary>Raised on the UI thread with the frame for the most recently requested time.</summary>

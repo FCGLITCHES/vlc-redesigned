@@ -39,7 +39,7 @@ public sealed unsafe class AudioSpectrum : IDisposable
 
     /// <summary>An analyser for a local file, or null for streams and missing files.</summary>
     public static AudioSpectrum? Open(string? path) =>
-        !string.IsNullOrEmpty(path) && System.IO.Path.IsPathRooted(path) && File.Exists(path) ? new AudioSpectrum(path) : null;
+        SystemFeatures.FFmpeg && !string.IsNullOrEmpty(path) && System.IO.Path.IsPathRooted(path) && File.Exists(path) ? new AudioSpectrum(path) : null;
 
     /// <summary>Where playback is, so the analysis stays ahead of it.</summary>
     public void Want(double ms) => Interlocked.Exchange(ref _wantFrame, Math.Max(0, (long)(ms * FramesPerSecond / 1000)));

@@ -10,7 +10,7 @@ namespace VlcRedesign;
 /// <summary>Shown once, on the very first start: the look, the media folders and what may go online (all off until chosen).</summary>
 public sealed class WelcomeDialog : ThemedDialog
 {
-    private static readonly string[] Themes = ["Dark", "Light", "Same as Windows"];
+    private static readonly string[] Themes = ["Dark", "Light", SystemFeatures.SystemTheme];
 
     private WelcomeDialog(Window owner, AppSettings settings, Action<bool> addFolder) : base(owner, "Welcome", 620, "Start watching")
     {
@@ -58,7 +58,7 @@ public sealed class WelcomeDialog : ThemedDialog
         s.Children.Add(accents);
 
         s.Children.Add(Heading("Your media", 30));
-        s.Children.Add(Note("Windows' own Videos and Music folders are already in the library.", 8));
+        s.Children.Add(Note(SystemFeatures.Words("Windows' own Videos and Music folders are already in the library."), 8));
         var folders = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
         folders.Children.Add(Add("Add a video folder", "ui-videos", () => addFolder(true)));
         folders.Children.Add(Add("Add a music folder", "ui-songs", () => addFolder(false)));

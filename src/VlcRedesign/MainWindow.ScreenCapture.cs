@@ -407,4 +407,38 @@ public partial class MainWindow
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool GetDiskFreeSpaceExW(string folder, out ulong available, out ulong total, out ulong free);
+
+    private void OpenCaptureDevice() => OpenCaptureDevice(_screenRec != null ? 2 : 0);
+
+    private void OpenCaptureDevice(int mode)
+    {
+        var folder = CaptureFolder(G.Get("recording.folder"), Environment.SpecialFolder.MyVideos);
+        int playerScreen = ScreensFor(PlayerScreen)[0].Number;
+        if (CaptureDialog.Ask(this, G, mode, ScreensFor(G.Get("capture.screen")), playerScreen, folder, _screenRec != null) is not { } capture) return;
+        if (capture.Choice == CaptureDialog.Kind.Record)
+        {
+            if (capture.RecordWindow is { } window) _ = StartScreenRecording(null, window: window);
+            else if (capture.RecordArea) _ = RecordAreaAsync();
+            else _ = StartScreenRecording(capture.RecordScreens);
+            return;
+        }
+        if (capture.Choice == CaptureDialog.Kind.StopRecord) { _ = StopScreenRecording(); return; }
+        PlayerService.ItemTitles[capture.Mrl] = capture.DeviceTitle;
+        _player.ItemOptions[capture.Mrl] = [.. capture.Options];
+        OpenPaths([capture.Mrl]);
+    }
+
+    /// <summary>The right-click menu's recording and screenshot rows.</summary>
+    private void AddScreenItems(ContextMenu menu)
+    {
+        menu.Items.Add(_screenRec != null
+            ? Item("Stop Screen Recording", "menu-screen-record", "Ctrl + Shift + R", () => _ = StopScreenRecording(), check: true)
+            : ScreenMenu("Record Screen", "menu-screen-record", "Ctrl + Shift + R", s => _ = StartScreenRecording(s)));
+        if (_screenRec == null)
+        {
+            menu.Items.Add(Item("Record Area…", "menu-screen-record", null, () => _ = RecordAreaAsync()));
+            menu.Items.Add(WindowMenu());
+        }
+        menu.Items.Add(ScreenMenu("Screenshot", "menu-screenshot", "Ctrl + Shift + S", s => _ = ScreenshotAsync(s)));
+    }
 }

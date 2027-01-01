@@ -10,7 +10,7 @@ namespace VlcRedesign.Controls;
 /// With a <see cref="Waveform"/> (audio, Figma 009) the fill gives way to the sound's outline: 2px bars on a 5px pitch,
 /// 2-14px tall, #AB6314 where played and #404040 ahead, under a 4x24 #D37918 thumb.
 /// </summary>
-public sealed class SeekBar : FrameworkElement
+public sealed class SeekBar : DrawnElement
 {
     public static readonly DependencyProperty PositionProperty = DependencyProperty.Register(
         nameof(Position), typeof(double), typeof(SeekBar),

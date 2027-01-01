@@ -1,0 +1,29 @@
+# No file: the start window, the library, the dialogs and the settings.
+wait 2500
+shot start
+wait 800
+library full
+libloc home
+wait 1500
+shot library
+wait 800
+library close
+settings interface
+wait 1500
+settingsshot settings
+wait 500
+settingsclose
+wait 300
+opendialog about
+wait 1200
+shot about
+wait 800
+closedialogs
+wait 300
+click MoreButton
+wait 400
+click Customize Player
+wait 1200
+shot customize
+wait 800
+quit

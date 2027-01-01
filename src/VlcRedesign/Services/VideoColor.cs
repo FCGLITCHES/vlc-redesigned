@@ -34,7 +34,7 @@ internal static unsafe class VideoColor
     /// <summary>The colour description of <paramref name="path"/>, being read or already read; null for streams.</summary>
     public static Task<VideoColorInfo?>? Read(string? path)
     {
-        if (string.IsNullOrEmpty(path) || !Path.IsPathRooted(path)) return null;
+        if (!SystemFeatures.FFmpeg || string.IsNullOrEmpty(path) || !Path.IsPathRooted(path)) return null;
         if (Reads.Count > 512) Reads.Clear();
         return Reads.GetOrAdd(path, p => Task.Run(() => ReadFile(p)));
     }

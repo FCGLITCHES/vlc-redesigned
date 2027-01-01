@@ -338,7 +338,7 @@ public sealed class SettingsWindow : Window
     private void GeneralPage()
     {
         Section("Appearance");
-        Choice("Theme", "general.theme", ["Dark", "Light", "Same as Windows"], info: false);
+        Choice("Theme", "general.theme", ["Dark", "Light", SystemFeatures.SystemTheme], info: false);
         Row("The new theme shows after a restart", ActionButton("Restart now", "restart", 120), info: false)
             .When(() => Tone.Wanted(G.Get("general.theme")) != Tone.Light);
         Row("Accent color", Swatches("general.accent"), info: false);
@@ -377,6 +377,7 @@ public sealed class SettingsWindow : Window
         Choice("Auto-hide the controls", "interface.autohide", ["Never", "In fullscreen only", "Always"]);
         Slider("Hide after", "interface.hideafter", 0, 10, 0.5, 0.5, ["0 s", "5 s", "10s"]);
         Toggle("Show controls in fullscreen", "interface.fscontrols");
+        if (!SystemFeatures.Tray) return;
         Section("Notifications and System Tray");
         Toggle("Show VLC in the system tray", "interface.tray");
         Toggle("Show a notification when the track changes", "interface.notify");
@@ -421,7 +422,7 @@ public sealed class SettingsWindow : Window
         Choice("Continue where you left off", "playback.continue", ["Always", "Ask", "Never"]);
         Toggle("Start playing as soon as a file opens", "playback.autoplay");
         Slider("Default playback speed", "playback.speed", 0.25, 2, 0.25, 0.25, ["0.25", "0.5", "0.75", "1", "1.25", "1.5", "1.75", "2"]);
-        Toggle("Pause when another app uses audio", "playback.pauseothers");
+        if (SystemFeatures.OtherAudio) Toggle("Pause when another app uses audio", "playback.pauseothers");
         Section("Tracks");
         Choice("Preferred video quality", "playback.quality", ["Best available", "2160p", "1440p", "1080p", "720p", "480p", "360p"]);
         Choice("Preferred menu language", "playback.menulang", ["Automatic", .. Languages]);
@@ -574,14 +575,17 @@ public sealed class SettingsWindow : Window
     private void PerformancePage()
     {
         Section("Decoding");
-        Choice("Hardware-accelerated decoding", "performance.hw", ["Automatic", "Direct3D 11", "DXVA2", "Off"]);
+        Choice("Hardware-accelerated decoding", "performance.hw", SystemFeatures.HardwareChoices);
         Choice("Video post-processing", "performance.postproc", ["Off", "Low", "Medium", "High"]);
         Choice("Skip the H.264 loop filter", "performance.loopfilter", ["Never", "Non-reference frames", "Bidirectional frames", "Non-key frames", "Always"]);
         Input("Decoding threads", "performance.threads");
         Section("Smooth Playback");
         Toggle("Drop frames when the system can't keep up", "performance.dropframes", info: false);
-        Toggle("Give VLC real-time priority", "performance.realtime", info: false);
-        Input("Process priority", "performance.priority");
+        if (SystemFeatures.RaisePriority)
+        {
+            Toggle("Give VLC real-time priority", "performance.realtime", info: false);
+            Input("Process priority", "performance.priority");
+        }
         Row("Rescan plugins", ActionButton("Rescan", "rescan-plugins", ControlWidth), info: false);
         Section("Rendering");
         // Hardware composition is the default; software composition is for machines where the window stays blank.
@@ -602,13 +606,16 @@ public sealed class SettingsWindow : Window
         Section("Recording");
         Browse("Save recordings to", "recording.folder", folder: true, hint: "~/Videos");
         Toggle("Record without re-encoding when possible", "recording.copy", info: false);
-        Section("Screen capture");
-        Choice("Screen to capture", "capture.screen", MainWindow.ScreenChoices());
-        Segments("Screen recording frame rate", "capture.fps", ["30", "60"]);
-        Toggle("Record the computer's sound", "capture.audio");
-        Toggle("Record the microphone", "capture.mic");
-        Toggle("Show the mouse pointer", "capture.cursor");
-        Toggle("Count down 3-2-1 before recording", "capture.countdown");
+        if (SystemFeatures.ScreenCapture)
+        {
+            Section("Screen capture");
+            Choice("Screen to capture", "capture.screen", MainWindow.ScreenChoices());
+            Segments("Screen recording frame rate", "capture.fps", ["30", "60"]);
+            Toggle("Record the computer's sound", "capture.audio");
+            Toggle("Record the microphone", "capture.mic");
+            Toggle("Show the mouse pointer", "capture.cursor");
+            Toggle("Count down 3-2-1 before recording", "capture.countdown");
+        }
         Section("Streaming");
         Toggle("Play locally while streaming", "recording.local", info: false);
         Toggle("Include audio", "recording.audio", info: false);
@@ -760,6 +767,7 @@ public sealed class SettingsWindow : Window
         left.Children.Add(Kit.Text(label, 15, Kit.Fg2));
         if (info && InfoText.TryGetValue(label, out var help))
         {
+            help = SystemFeatures.Words(help);
             var icon = Kit.Icon("ui-info", 19);
             icon.Opacity = 0.45;
             // A padded hit area so the small dot is easy to land on; it brightens while its explanation shows.
@@ -1461,7 +1469,11 @@ public sealed class SettingsWindow : Window
     {
         var range = _picture[label].Range;
         range.Focus();
+#if DESKTOP_PORT
+        range.RaiseEvent(new KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = key });
+#else
         range.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(range)!, 0, key) { RoutedEvent = Keyboard.KeyDownEvent });
+#endif
     }
 
     // =================================================================== types
@@ -1505,7 +1517,7 @@ public sealed class SettingsWindow : Window
     /// Keyboard: arrows step by <see cref="KeyStep"/> (else <see cref="Snap"/>), Page Up/Down by ten steps, Home/End to
     /// the ends; a double-click returns to <see cref="ResetValue"/> when one is set.
     /// </summary>
-    private sealed class Range : FrameworkElement
+    private sealed class Range : DrawnElement
     {
         private const double Track = 16, ThumbLong = 24, ThumbShort = 8, Inset = 2;
         private static readonly Pen FocusPen = MakeFocusPen();

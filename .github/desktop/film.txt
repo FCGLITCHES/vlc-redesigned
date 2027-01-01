@@ -1,0 +1,41 @@
+# A video file of ten seconds or more is given on the command line.
+waitplaying 20000
+wait 3000
+shot film
+wait 500
+stats
+reverse on
+wait 1500
+revstate after
+shot reverse
+wait 500
+reverse off
+wait 1500
+pause
+panel video
+wait 900
+shot panel
+wait 800
+panel close
+pressbar 0.5
+wait 1500
+shot seek
+wait 800
+click MoreButton
+wait 500
+shot menu
+wait 800
+press Escape
+wait 300
+fullscreen
+wait 1500
+shot fullscreen
+wait 800
+fullscreen
+wait 800
+library full
+libloc recent
+wait 4000
+shot recent
+wait 800
+quit

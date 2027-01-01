@@ -1,3 +1,4 @@
+using System.Windows.Media.Effects;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -89,7 +90,7 @@ public partial class MainWindow
         {
             Width = 272, Background = Kit.Frozen("#1B1B1B"), CornerRadius = new CornerRadius(14),
             Padding = new Thickness(10, 10, 10, 10), Child = stack, Margin = new Thickness(12),
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 16, ShadowDepth = 2, Opacity = 0.45, Color = Colors.Black },
+            Effect = new DropShadowEffect { BlurRadius = 16, ShadowDepth = 2, Opacity = 0.45, Color = Colors.Black },
         };
         _scrubPopup = new Popup
         {

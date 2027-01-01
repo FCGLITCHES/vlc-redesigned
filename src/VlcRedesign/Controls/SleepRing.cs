@@ -7,7 +7,7 @@ namespace VlcRedesign.Controls;
 /// Sleep countdown ring: a dim track with an accent arc for the share still to run, emptying clockwise from the top.
 /// <see cref="EndOfMedia"/> adds a small stop square in the middle (the timer ends with the item, not at a time).
 /// </summary>
-public sealed class SleepRing : FrameworkElement
+public sealed class SleepRing : DrawnElement
 {
     private static readonly Pen Track = MakePen(Kit.Tick);
     private static readonly Pen Arc = MakePen(Kit.Accent);   // left unfrozen: the accent can change

@@ -19,7 +19,7 @@ namespace VlcRedesign.Controls;
 /// callback never copies or converts. Finished frames go to the UI through three output buffers. The lock only swaps
 /// indices, so a copy on the UI thread never holds up the decoder (which would stall audio as well).
 /// </summary>
-public sealed class VideoSurface : FrameworkElement
+public sealed class VideoSurface : DrawnElement
 {
     public static readonly DependencyProperty CornerRadiusProperty = DependencyProperty.Register(
         nameof(CornerRadius), typeof(double), typeof(VideoSurface),

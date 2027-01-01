@@ -38,7 +38,7 @@ public static class MediaTags
         if (Interlocked.Exchange(ref _started, 1) == 0)
         {
             var thread = new Thread(Work) { IsBackground = true, Name = "MediaTags", Priority = ThreadPriority.BelowNormal };
-            thread.SetApartmentState(ApartmentState.STA);
+            thread.TrySetApartmentState(ApartmentState.STA);
             thread.Start();
         }
         return null;
@@ -46,19 +46,16 @@ public static class MediaTags
 
     private static void Work()
     {
-        var shellType = Type.GetTypeFromProgID("Shell.Application");
-        if (shellType == null) return;
-        dynamic shell = Activator.CreateInstance(shellType)!;
+        if (FileProperties.Open() is not { } shell) return;
         foreach (var path in Requests.GetConsumingEnumerable())
         {
             MediaTag tag;
             try
             {
-                dynamic? folder = shell.NameSpace(Path.GetDirectoryName(path));
-                dynamic? item = folder?.ParseName(Path.GetFileName(path));
+                var item = shell.Of(path);
                 string Str(string prop)
                 {
-                    object? v = item?.ExtendedProperty(prop);
+                    object? v = item?.Invoke(prop);
                     return v switch
                     {
                         null => "",
@@ -81,11 +78,11 @@ public static class MediaTags
             Pending.TryRemove(path, out _);
             _ui?.BeginInvoke(() =>
             {
-                _notify ??= new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) =>
+                _notify ??= new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, callback: (_, _) =>
                 {
                     _notify!.Stop();
                     Changed?.Invoke(null, EventArgs.Empty);
-                }, _ui);
+                }, dispatcher: _ui);
                 _notify.Stop();
                 _notify.Start();
             });

@@ -1,3 +1,4 @@
+using System.Windows.Controls;
 using System.Windows;
 using System.Windows.Input;
 
@@ -27,7 +28,7 @@ public partial class NetworkStreamDialog : Window
             .ToList();
     }
 
-    private void UrlBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    private void UrlBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         bool any = !string.IsNullOrWhiteSpace(UrlBox.Text);
         SaveButton.IsEnabled = any;
