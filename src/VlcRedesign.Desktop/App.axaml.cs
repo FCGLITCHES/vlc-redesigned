@@ -104,6 +104,8 @@ public partial class App : Avalonia.Application
         Services.Usage.Finish();
         if (UpdateOnExit && Services.Updater.Launch()) return;
         if (ReopenWith == null || Environment.ProcessPath is not { } exe) return;
+        // After the package was upgraded, Linux calls the program that is running "... (deleted)": the new one has its old name.
+        if (!File.Exists(exe) && exe.EndsWith(" (deleted)", StringComparison.Ordinal)) exe = exe[..^" (deleted)".Length];
         // An AppImage runs from a mount that goes when it ends: start the image itself.
         if (Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } image) exe = image;
         var start = new System.Diagnostics.ProcessStartInfo(exe);

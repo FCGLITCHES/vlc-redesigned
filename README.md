@@ -2,12 +2,12 @@
 
 <p align="center">
 <br>
-<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.1/vlc-redesigned-1.1.1-win64-setup.exe"><img src="docs/media/get-windows.webp" alt="Get it for Windows: installer, Windows 10 and 11" width="32%"></a>
-<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.1/vlc-redesigned-1.1.1-macos-arm64.dmg"><img src="docs/media/get-mac.webp" alt="Get it for Mac: Apple silicon, macOS 14 and later" width="32%"></a>
-<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.1/vlc-redesigned_1.1.1_amd64.deb"><img src="docs/media/get-linux.webp" alt="Get it for Linux: .deb for Ubuntu 24.04" width="32%"></a>
-<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.1/vlc-redesigned-0.4.0-android.apk"><img src="docs/media/get-android.webp" alt="Get it for Android: APK for phones and TV, Android 8 and later" width="32%"></a>
-<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.1/vlc-redesigned-1.1.1-win64.zip"><img src="docs/media/get-zip.webp" alt="Portable zip for Windows, nothing to install" width="32%"></a>
-<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/tag/v1.1.1"><img src="docs/media/get-more.webp" alt="More downloads: AppImage, Intel Mac, checksums" width="32%"></a>
+<a href="https://vlc.youssefbenaida.com/download/windows?ref=github"><img src="docs/media/get-windows.webp" alt="Get it for Windows: installer, Windows 10 and 11" width="32%"></a>
+<a href="https://vlc.youssefbenaida.com/download/mac?ref=github"><img src="docs/media/get-mac.webp" alt="Get it for Mac: Apple silicon, macOS 14 and later" width="32%"></a>
+<a href="https://vlc.youssefbenaida.com/download/linux?ref=github"><img src="docs/media/get-linux.webp" alt="Get it for Linux: .deb for Ubuntu 24.04" width="32%"></a>
+<a href="https://vlc.youssefbenaida.com/download/android?ref=github"><img src="docs/media/get-android.webp" alt="Get it for Android: APK for phones and TV, Android 8 and later" width="32%"></a>
+<a href="https://vlc.youssefbenaida.com/download/windows-zip?ref=github"><img src="docs/media/get-zip.webp" alt="Portable zip for Windows, nothing to install" width="32%"></a>
+<a href="https://vlc.youssefbenaida.com/?ref=github#download"><img src="docs/media/get-more.webp" alt="More downloads: AppImage, Intel Mac, checksums" width="32%"></a>
 </p>
 
 <p align="center">
@@ -105,11 +105,11 @@ You can change most of them under **⋯ → Keyboard Shortcuts** in the app. On 
 
 **Mac:** the app isn't notarised by Apple, so macOS blocks it the first time. Allow it under **System Settings → Privacy & Security → Open Anyway**. VLC itself doesn't have to be installed.
 
-**Linux:** install the package with `sudo apt install ./vlc-redesigned_1.1.1_amd64.deb`, which also brings libVLC. The AppImage needs VLC from your distribution.
+**Linux:** the [AppImage](https://vlc.youssefbenaida.com/download/linux-appimage?ref=github) is for any distribution and needs nothing else installed, not even VLC. Make it executable and open it. On Ubuntu and Debian, `sudo apt install ./vlc-redesigned_*_amd64.deb` installs the package and libVLC with it.
 
 Not in these versions: HDR output, recording the screen or the computer's sound, capture devices and the icon next to the clock. Saved TV links are encrypted here too, but the key is a file only your account can read, not one the system guards as on Windows.
 
-They have only run on test machines so far, Ubuntu 24.04 and macOS, with scripted input and no speakers. If you try one, [say how it went](https://github.com/FCGLITCHES/vlc-redesigned/issues).
+Each version is tried on Arch, Fedora, Debian, Ubuntu and openSUSE with GNOME's Wayland compositor and no VLC installed, and on macOS with the Apple and Intel apps. Those are test machines without a real graphics card. If the film stutters on yours, turn on **Settings → Performance → Software rendering** and [say how it went](https://github.com/FCGLITCHES/vlc-redesigned/issues).
 
 ## Privacy
 
@@ -125,7 +125,7 @@ Streams, podcasts, radio and TV lists connect to the addresses you add.
 
 - **Casting** finds devices through libVLC but hasn't been tested on a real Chromecast or DLNA device. [Tell us how it goes](https://github.com/FCGLITCHES/vlc-redesigned/issues).
 - **English only** for now.
-- **Mac and Linux** are new and little tested. GNOME, KDE and Wayland desktops and other distributions haven't been tried.
+- **Mac and Linux** are new and little tested. KDE and NVIDIA's Linux driver haven't been tried.
 - **Android** doesn't have live TV, online subtitles, lyrics, the A-B loop or the light theme yet.
 - **Android TV** has been tested on the Android 16 emulator, not on a real television.
 - **Game controllers** on Android have been tested with simulated input, not with a real controller.

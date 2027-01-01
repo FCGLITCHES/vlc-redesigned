@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.0 (Windows, Mac and Linux)
+
+**Fixed on Mac and Linux**
+
+- **Films move.** In 1.1.0 and 1.1.1 the picture was only drawn again when something else in the window changed, so a film could show one picture every few seconds.
+- **No crash on a file that can't be played.** The app closed as soon as libVLC had an error to report.
+- **The AppImage needs nothing else installed.** It brings libVLC along, so "libVLC was not found" is gone on Arch, Fedora and others.
+- It starts on systems without the older X11 libraries.
+- On Linux, when the graphics driver shows only a few pictures a second, the app notices and draws without the graphics card.
+
+**New**
+
+- **Updates from inside the app.** When there is a new version, a button downloads it, checks it and restarts. It is also in About.
+- **Donate**, in About and the menu.
+
 ## 1.1.1 (Windows, Mac and Linux)
 
 - **Faster first start on Windows.** The first launch opened every libVLC plugin before showing a window, which took 16 seconds on one computer. The installer now does that, and the zip shows a small window while it happens.

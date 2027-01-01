@@ -31,7 +31,10 @@ missing=$(find . -name '*.so*' -type f -exec env LD_LIBRARY_PATH="$out" ldd {} +
 [ -z "$missing" ] || { echo "$missing"; exit 1; }
 find plugins -name '*.so' -exec patchelf --set-rpath '$ORIGIN/../../deps:$ORIGIN/../..' {} +
 # Not for libVLC: the window toolkit asks for these by name, and a system with Wayland alone may lack them.
-for l in libICE.so.6 libSM.so.6 libuuid.so.1 libXrandr.so.2 libXi.so.6 libXcursor.so.1 libXrender.so.1 libXfixes.so.3; do cp -L $lib/$l fallback/window/; done
+for l in libICE.so.6 libSM.so.6 libuuid.so.1 libXrandr.so.2 libXi.so.6 libXcursor.so.1 libXrender.so.1 libXfixes.so.3 libbsd.so.0 libmd.so.0; do cp -L $lib/$l fallback/window/; done
+# They must do with each other and with what every system with windows has.
+alone=$(for f in fallback/window/*; do objdump -p "$f" | awk '/NEEDED/ {print $2}'; done | sort -u | while read -r n; do [ -e "fallback/window/$n" ] || [[ $n =~ $system ]] || echo "$n"; done)
+[ -z "$alone" ] || { echo "the window libraries also need: $alone"; exit 1; }
 find deps fallback -type f -exec patchelf --set-rpath '$ORIGIN' {} +
 patchelf --set-rpath '$ORIGIN:$ORIGIN/deps' libvlc.so.5 libvlccore.so.9
 chmod -R u=rwX,go=rX .

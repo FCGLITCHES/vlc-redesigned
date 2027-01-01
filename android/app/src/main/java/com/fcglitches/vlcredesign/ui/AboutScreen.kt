@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -78,7 +79,7 @@ private fun UpdateRow(vm: AppViewModel) {
         Updater.State.Installing -> "Installing ${u.version}…" to "Update"
         Updater.State.Failed -> u.problem to "Try again"
     }
-    SettingRow("Updates", Modifier.height(64.dp), detail = text) {
+    SettingRow("Updates", Modifier.heightIn(min = 64.dp), detail = text) {
         // Keeps its place, so a remote's focus isn't lost while it works.
         VlcButton(button ?: "Wait", { if (u.state == Updater.State.Ready) vm.controller?.pause(); u.go(context) }, primary = u.waiting, icon = if (u.waiting) null else R.drawable.vlc_ui_refresh, first = true)
     }

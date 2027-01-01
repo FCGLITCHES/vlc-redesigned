@@ -12,7 +12,7 @@ export VLC_REDESIGN_UPDATES=http://127.0.0.1:8123/latest VLC_REDESIGN_SITE=http:
 for _ in $(seq 240); do grep -qs 'updatecheck download: Ready' "$out/trace.log" && { cp "$out/trace.log" "$out/trace-old.log"; mkdir -p "$out/old"; cp "$out"/shot-*.png "$out/old/" 2>/dev/null || true; }; grep -qs 'updatecheck download: Newest 9.9.9' "$out/trace.log" && break; sleep 0.5; done
 grep 'update' "$out/trace-old.log" || { cat "$out/trace.log" "$out/old.txt"; exit 1; }
 echo "== the new version says"; grep 'updatecheck' "$out/trace.log"
-grep -q 'updatecheck download: Newest 9.9.9' "$out/trace.log" || { echo "the new version never ran"; tail -40 "$out/trace.log" "$out/old.txt"; exit 1; }
+grep -q 'updatecheck download: Newest 9.9.9' "$out/trace.log" || { echo "the new version never ran"; tail -n 40 "$out/trace.log"; tail -n 20 "$out/old.txt"; exit 1; }
 for _ in $(seq 40); do grep -q 'script done' "$out/trace.log" && break; sleep 0.5; done; sleep 3
 echo "== usage"; cat "$out/reports.jsonl"
 grep -q '"version":"1\.' "$out/reports.jsonl" && grep -q '"about":' "$out/reports.jsonl" && grep -q '"update":1' "$out/reports.jsonl" || { echo "usage was not reported"; exit 1; }
