@@ -219,11 +219,16 @@ public sealed partial class VideoSurface
         {
             if (_asleep) return;
             Diagnostics.Count(Counter.RenderTicks);
-            // Right behind a late tick, the picture just drawn would be covered before anyone saw it: the next one waits a tick.
-            if (surface.Waiting is var line && line < MaxPresentQueue - 1 && Pace.TooSoon(_taken, line))
+            // Right behind a late tick, the picture just drawn would be covered before anyone saw it: the next one waits a little.
+            int line = surface.Waiting;
+            if (line > 0 && Pace.Early(_taken, line) is > 0 and var early)
             {
-                RegisterForNextAnimationFrameUpdate();
-                return;
+                if (line < Pace.Many) Thread.Sleep((int)Math.Ceiling(early * 1000));
+                else if (line < MaxPresentQueue - 1)
+                {
+                    RegisterForNextAnimationFrameUpdate();
+                    return;
+                }
             }
             // The screen was not ready and the toolkit left the drawing out: the picture taken for it still has to be shown.
             // A window nobody sees is not drawn at all; there the pictures go by.
@@ -329,6 +334,9 @@ public sealed partial class VideoSurface
     /// </summary>
     private static class Pace
     {
+        /// <summary>So many pictures waiting means a computer that is behind.</summary>
+        public const int Many = 4;
+
         private static object? _timer;
         private static PropertyInfo? _rate, _tick;
         private static Action<TimeSpan>? _toolkits;
@@ -345,7 +353,7 @@ public sealed partial class VideoSurface
             if (_rate == null) return;
             int now = (int)_rate.GetValue(_timer)!;
             if (now != _set) _usual = now;   // the toolkit's own: another screen
-            int want = waiting >= 4 ? _usual * 3 / 2 : waiting >= 2 ? _usual * 6 / 5 : waiting == 1 && now != _usual ? now : _usual;
+            int want = waiting >= Many ? _usual * 3 / 2 : waiting >= 2 ? _usual * 6 / 5 : waiting == 1 && now != _usual ? now : _usual;
             if (want != now) _rate.SetValue(_timer, want);
             _set = want;
             _started = Stopwatch.GetTimestamp();
@@ -369,14 +377,15 @@ public sealed partial class VideoSurface
         }
 
         /// <summary>
-        /// A picture drawn now would cover the last one before that was visible for half a tick. With many waiting the computer is
-        /// busy and every tick counts: then only the start of the last one does.
+        /// How many seconds a picture drawn now comes too early: the last one is to be visible for three quarters of a tick. It gets to
+        /// the screen a few milliseconds after it was handed over, now sooner, now later. With many waiting the computer is busy and
+        /// catching up goes first: then half a tick from start to start will do.
         /// </summary>
-        public static bool TooSoon(long taken, int line)
+        public static double Early(long taken, int line)
         {
-            if (_rate == null || _usual <= 0) return false;
-            double visible = _ended > taken && line < 4 ? Stopwatch.GetElapsedTime(_ended).TotalSeconds + _takes : Stopwatch.GetElapsedTime(taken).TotalSeconds;
-            return visible < 0.5 / _usual;
+            if (_rate == null || _usual <= 0) return 0;
+            if (line >= Many) return 0.5 / _usual - Stopwatch.GetElapsedTime(taken).TotalSeconds;
+            return 0.75 / _usual - (_ended > taken ? Stopwatch.GetElapsedTime(_ended).TotalSeconds + _takes : Stopwatch.GetElapsedTime(taken).TotalSeconds);
         }
 
         public static void Rest()
