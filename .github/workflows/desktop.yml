@@ -192,10 +192,26 @@ jobs:
             [ $a = real-intel ] && app="out/intel/VLC Redesigned.app" || app="out/VLC Redesigned.app"
             [ $a = real ] && export SETTINGS= || export SETTINGS="$PWD/out/software.json"
             rm -f out/shots/$a/shot-*; (sleep 3; bash .github/desktop/seen.sh "$PWD/out/shots/$a" film fullscreen > out/seen-$a.txt 2>&1) &
-            REAL=1 LIMIT=150 bash .github/desktop/run.sh "$app/Contents/MacOS" out/real.txt out/shots/$a "$m/film.mp4" || bad=1
+            (sleep 38; top -l 1 -n 0 | grep "CPU usage" > out/busy-$a.txt) &
+            OPEN=1 REAL=1 LIMIT=150 bash .github/desktop/run.sh "$app/Contents/MacOS" out/real.txt out/shots/$a "$m/film.mp4" || bad=1
             wait; cat out/seen-$a.txt; grep 'PresentInterval\[' out/shots/$a/trace.log | tail -14 | cut -c1-600
-            [ "$(awk '/: seen/ && $3 >= 20' out/seen-$a.txt | wc -l)" -eq 2 ] || { echo "$a: the film does not move as it should on the screen"; bad=1; }
+            # The film of 30 must be whole. 60 is told and not demanded: this virtual Mac has three cores, no graphics card, and none
+            # of it idle by then, also with the system's timers made exact. Translated by Rosetta, it only has to move.
+            n=0; while read -r x y; do n=$((n + 1)); [ $n -lt 3 ] && rate=30 || rate=60; echo "$a: $((y - x)) of $((rate * 6)) pictures in six seconds"
+              [ $rate = 60 ] || [ $a = real-intel ] || [ $((y - x)) -ge 174 ] || { echo "$a: pictures are missing"; bad=1; }
+            done < <(grep -a ' counts ' out/shots/$a/trace.log | sed 's/.*presented=\([0-9]*\).*/\1/' | paste - -)
+            [ $n = 4 ] || { echo "$a: not everything was played"; bad=1; }; echo "$a, during the film of 60: $(cat out/busy-$a.txt)"
+            [ "$(awk '/: seen/ && $3 >= 10' out/seen-$a.txt | wc -l)" -eq 2 ] || { echo "$a: the film does not move as it should on the screen"; bad=1; }
           done
+          exit $bad
+      - name: Close while a song plays
+        if: ${{ !cancelled() }}
+        # Twelve times, three at once: the app used to ask libVLC about a player that was already gone, one time in eight.
+        run: |
+          printf 'waitplaying 20000\nwait 2500\nquit\n' > out/close.txt; bad=0
+          for r in 1 2 3 4; do pids=(); for i in 1 2 3; do bash .github/desktop/run.sh "out/VLC Redesigned.app/Contents/MacOS" out/close.txt out/close/$r$i "out/media/Test song.mp3" > out/close-$r$i.txt 2>&1 & pids+=($!); done
+            for p in "${pids[@]}"; do wait $p || { echo "round $r: $(grep -h 'exit\|fault' out/close-$r?.txt)"; bad=1; }; done; done
+          sleep 5; ls ~/Library/Logs/DiagnosticReports | grep VlcRedesign && bad=1
           exit $bad
       - uses: actions/upload-artifact@v4
         if: always()

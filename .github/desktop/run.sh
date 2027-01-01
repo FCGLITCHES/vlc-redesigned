@@ -23,14 +23,20 @@ photo() { # the whole screen, where there is a program for it
 }
 play() {
   local limit=${LIMIT:-120}
-  "$APP" "$@" >"$OUT/output.txt" 2>&1 & local pid=$! waited=0
+  # OPEN=1 (Mac): by way of the system, as the Finder does. A program a script starts counts as less urgent there: its timers
+  # come tens of milliseconds late and the film loses pictures that nobody at a Mac would miss.
+  if [ -n "${OPEN:-}" ]; then
+    local vars=() v; for v in SETTINGS_DIR TRACE SCRIPT LIBVLCOPTS; do v=VLC_REDESIGN_$v; [ -z "${!v:-}" ] || vars+=(--env "$v=${!v}"); done
+    open -n -W -a "${APP%/Contents/MacOS/*}" --stdout "$OUT/output.txt" --stderr "$OUT/errors.txt" "${vars[@]}" --args "$@" &
+  else "$APP" "$@" >"$OUT/output.txt" 2>&1 & fi
+  local pid=$! waited=0
   while kill -0 $pid 2>/dev/null; do
     sleep 0.25; waited=$((waited + 1))
     for s in "$OUT"/shot-*.png; do
       local n; n=$(basename "$s"); n=${n#shot-}
       [ -e "$s" ] && [ ! -e "$OUT/screen-$n" ] && photo "$OUT/screen-$n"
     done
-    if [ $waited -gt $((limit * 4)) ]; then echo "still running after $limit s: stopped"; kill -9 $pid; wait $pid 2>/dev/null; return 124; fi
+    if [ $waited -gt $((limit * 4)) ]; then echo "still running after $limit s: stopped"; [ -z "${OPEN:-}" ] || pkill -9 VlcRedesign; kill -9 $pid; wait $pid 2>/dev/null; return 124; fi
   done
   wait $pid
 }
