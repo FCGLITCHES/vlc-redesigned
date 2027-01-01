@@ -191,6 +191,16 @@ public sealed partial class PlayerService : IDisposable
     private bool _decoderWatch;
     private readonly DispatcherTimer _decoderWatchEnd = new() { Interval = TimeSpan.FromSeconds(15) };
 
+    /// <summary>Whether the next start makes libVLC open every plugin to list what they do (the first one, or after a rescan).</summary>
+    internal static bool PluginCacheMissing
+    {
+        get
+        {
+            var plugins = Path.Combine(AppContext.BaseDirectory, "libvlc", Environment.Is64BitProcess ? "win-x64" : "win-x86", "plugins");
+            return Directory.Exists(plugins) && !File.Exists(Path.Combine(plugins, "plugins.dat"));
+        }
+    }
+
     /// <summary>The libVLC instance the player uses; safe to create on any thread (see <see cref="Warmup"/>).</summary>
     internal static LibVLC CreateLibVlc()
     {
@@ -200,8 +210,7 @@ public sealed partial class PlayerService : IDisposable
             logFile == null ? "--quiet" : "--verbose=2" };
         // Without plugins.dat libVLC opens all of its ~300 plugin DLLs on every start to read what they do. The first
         // run writes the cache (libVLC refreshes entries for plugins that change), which makes later starts faster.
-        var plugins = Path.Combine(AppContext.BaseDirectory, "libvlc", Environment.Is64BitProcess ? "win-x64" : "win-x86", "plugins");
-        if (Directory.Exists(plugins) && !File.Exists(Path.Combine(plugins, "plugins.dat"))) options.Add("--reset-plugins-cache");
+        if (PluginCacheMissing) options.Add("--reset-plugins-cache");
         // VLC_REDESIGN_LIBVLCOPTS="--opt1 --opt2" adds libVLC options for tests, e.g. "--aout=afile --audiofile-wav
         // --audiofile-file=out.wav" records the exact audio output instead of playing it (diagnostics only).
         if (Environment.GetEnvironmentVariable("VLC_REDESIGN_LIBVLCOPTS") is { Length: > 0 } extra)

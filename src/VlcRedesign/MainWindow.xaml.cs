@@ -141,7 +141,7 @@ public partial class MainWindow : Window
     public bool TakesOtherLaunches(bool withFiles) => Program.TakesOtherLaunches(_settings, withFiles);
 
     /// <summary>A test run that must leave the foreground alone (see <see cref="TakeForeground"/>).</summary>
-    private static bool BackgroundRun => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("VLC_REDESIGN_SETTINGS_DIR"))
+    internal static bool BackgroundRun => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("VLC_REDESIGN_SETTINGS_DIR"))
         && Environment.GetEnvironmentVariable("VLC_REDESIGN_FOREGROUND") != "1";
 
     private void OpenFiles()

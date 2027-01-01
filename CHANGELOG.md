@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1 (Windows, Mac and Linux)
+
+- **Faster first start on Windows.** The first launch opened every libVLC plugin before showing a window, which took 16 seconds on one computer. The installer now does that, and the zip shows a small window while it happens.
+- Mac and Linux are the same as 1.1.0.
+
 ## 0.4.0 (Android)
 
 **New**

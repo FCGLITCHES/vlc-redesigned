@@ -46,6 +46,7 @@ public partial class App : Application
         base.OnStartup(e);
         Services.Diagnostics.Mark("base.OnStartup done");
 
+        var starting = Services.Warmup.FirstRun is { } firstRun ? StartingWindow.WaitFor(firstRun) : null;
         var window = new MainWindow();
         Services.Diagnostics.Mark("MainWindow constructed");
         MainWindow = window;
@@ -56,6 +57,7 @@ public partial class App : Application
         window.Show();
         Services.Diagnostics.Mark("window shown");
         window.TakeForeground();
+        starting?.Close();
 
         // Program.Main decided which instance this is (and handed the files to a running one) before WPF loaded.
         if (Program.IsFirstInstance)

@@ -2,12 +2,12 @@
 
 <p align="center">
 <br>
-<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.0/vlc-redesigned-1.1.0-win64-setup.exe"><img src="docs/media/get-windows.webp" alt="Get it for Windows: installer, Windows 10 and 11" width="32%"></a>
-<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.0/vlc-redesigned-1.1.0-macos-arm64.dmg"><img src="docs/media/get-mac.webp" alt="Get it for Mac: Apple silicon, macOS 14 and later" width="32%"></a>
-<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.0/vlc-redesigned_1.1.0_amd64.deb"><img src="docs/media/get-linux.webp" alt="Get it for Linux: .deb for Ubuntu 24.04" width="32%"></a>
-<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.0/vlc-redesigned-0.4.0-android.apk"><img src="docs/media/get-android.webp" alt="Get it for Android: APK for phones and TV, Android 8 and later" width="32%"></a>
-<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.0/vlc-redesigned-1.1.0-win64.zip"><img src="docs/media/get-zip.webp" alt="Portable zip for Windows, nothing to install" width="32%"></a>
-<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/tag/v1.1.0"><img src="docs/media/get-more.webp" alt="More downloads: AppImage, Intel Mac, checksums" width="32%"></a>
+<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.1/vlc-redesigned-1.1.1-win64-setup.exe"><img src="docs/media/get-windows.webp" alt="Get it for Windows: installer, Windows 10 and 11" width="32%"></a>
+<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.1/vlc-redesigned-1.1.1-macos-arm64.dmg"><img src="docs/media/get-mac.webp" alt="Get it for Mac: Apple silicon, macOS 14 and later" width="32%"></a>
+<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.1/vlc-redesigned_1.1.1_amd64.deb"><img src="docs/media/get-linux.webp" alt="Get it for Linux: .deb for Ubuntu 24.04" width="32%"></a>
+<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.1/vlc-redesigned-0.4.0-android.apk"><img src="docs/media/get-android.webp" alt="Get it for Android: APK for phones and TV, Android 8 and later" width="32%"></a>
+<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.1/vlc-redesigned-1.1.1-win64.zip"><img src="docs/media/get-zip.webp" alt="Portable zip for Windows, nothing to install" width="32%"></a>
+<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/tag/v1.1.1"><img src="docs/media/get-more.webp" alt="More downloads: AppImage, Intel Mac, checksums" width="32%"></a>
 </p>
 
 <p align="center">
@@ -105,7 +105,7 @@ You can change most of them under **⋯ → Keyboard Shortcuts** in the app. On 
 
 **Mac:** the app isn't notarised by Apple, so macOS blocks it the first time. Allow it under **System Settings → Privacy & Security → Open Anyway**. VLC itself doesn't have to be installed.
 
-**Linux:** install the package with `sudo apt install ./vlc-redesigned_1.1.0_amd64.deb`, which also brings libVLC. The AppImage needs VLC from your distribution.
+**Linux:** install the package with `sudo apt install ./vlc-redesigned_1.1.1_amd64.deb`, which also brings libVLC. The AppImage needs VLC from your distribution.
 
 Not in these versions: HDR output, recording the screen or the computer's sound, capture devices and the icon next to the clock. Saved TV links are encrypted here too, but the key is a file only your account can read, not one the system guards as on Windows.
 

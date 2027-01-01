@@ -18,8 +18,9 @@ internal static class Program
     public static bool IsFirstInstance { get; private set; }
 
     [STAThread]
-    private static void Main(string[] args)
+    private static int Main(string[] args)
     {
+        if (args is ["--prepare"]) return Warmup.Prepare();
         Diagnostics.Mark("Main");
         // A test instance (isolated settings folder) neither takes nor answers the single-instance pipe, so it can
         // never capture files the user opens in their own player; one in a named group answers only that group.
@@ -36,7 +37,7 @@ internal static class Program
             if (!first && ForwardToRunningInstance(args))
             {
                 Diagnostics.Shutdown();
-                return;
+                return 0;
             }
         }
 
@@ -48,7 +49,7 @@ internal static class Program
         Warmup.Begin(args);
         var app = new App();
         app.InitializeComponent();
-        app.Run();
+        return app.Run();
     }
 
     /// <summary>

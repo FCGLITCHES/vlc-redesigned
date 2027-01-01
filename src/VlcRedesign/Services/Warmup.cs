@@ -17,8 +17,27 @@ internal static class Warmup
     private static Task<(int Width, int Height)?>? _probe;
     private static string? _probePath;
 
+    /// <summary>The libVLC instance on its way, when this start has to list the plugins first; null on every other start.</summary>
+    public static Task? FirstRun { get; private set; }
+
+    /// <summary>
+    /// What the installer runs (<c>--prepare</c>): the slow part of a first start, without a window. libVLC opens each
+    /// plugin, which is also when an antivirus reads it, and writes down what they do for every start after this.
+    /// </summary>
+    public static int Prepare()
+    {
+        try
+        {
+            Core.Initialize();
+            PlayerService.CreateLibVlc().Dispose();
+            return PlayerService.PluginCacheMissing ? 1 : 0;
+        }
+        catch (Exception) { return 1; } // the first start does it instead
+    }
+
     public static void Begin(string[] args)
     {
+        bool firstRun = PlayerService.PluginCacheMissing;
         _settings = Task.Run(AppSettings.Load);
 
         string? path = null;
@@ -30,6 +49,7 @@ internal static class Warmup
         var vlc = new TaskCompletionSource<LibVLC>(TaskCreationOptions.RunContinuationsAsynchronously);
         var probe = new TaskCompletionSource<(int, int)?>(TaskCreationOptions.RunContinuationsAsynchronously);
         _libVlc = vlc.Task;
+        if (firstRun) FirstRun = vlc.Task;
         _probePath = path;
         _probe = path == null ? null : probe.Task;
         if (path != null) VideoColor.Read(path);

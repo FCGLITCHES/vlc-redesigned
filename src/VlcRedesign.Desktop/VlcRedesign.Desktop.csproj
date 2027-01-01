@@ -11,7 +11,7 @@
     <AssemblyName>VlcRedesign</AssemblyName>
     <RootNamespace>VlcRedesign</RootNamespace>
     <Product>VLC Media Player</Product>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DefineConstants>$(DefineConstants);DESKTOP_PORT</DefineConstants>
     <ApplicationIcon>..\VlcRedesign\Assets\app.ico</ApplicationIcon>
@@ -48,7 +48,7 @@
     <Compile Include="**\*.cs" Exclude="bin\**;obj\**" />
     <Compile Include="$(Shared)**\*.cs" Exclude="$(Shared)bin\**;$(Shared)obj\**" LinkBase="Shared" />
     <!-- Windows only: native video, screen recording, tray, shell. Platform/ has what stands in for them. -->
-    <Compile Remove="$(Shared)App.xaml.cs;$(Shared)Program.cs;$(Shared)AssemblyInfo.cs;$(Shared)WpfNames.cs" />
+    <Compile Remove="$(Shared)App.xaml.cs;$(Shared)Program.cs;$(Shared)AssemblyInfo.cs;$(Shared)WpfNames.cs;$(Shared)StartingWindow.cs" />
     <Compile Remove="$(Shared)AreaPicker.cs;$(Shared)RecordingBar.cs;$(Shared)MainWindow.NativeVideo.cs;$(Shared)MainWindow.ScreenCapture.cs;$(Shared)MainWindow.Audit.cs;$(Shared)MainWindow.Frame.cs;$(Shared)MainWindow.Tray.cs;$(Shared)MainWindow.Test.Windows.cs" />
     <Compile Remove="$(Shared)Controls\SvgIcon.cs;$(Shared)Controls\Brushwork.cs;$(Shared)CaptureDialog.cs;$(Shared)LightDismiss.cs" />
     <Compile Remove="$(Shared)Services\D3D11Interop.cs;$(Shared)Services\HandleCensus.cs;$(Shared)Services\LoopbackAudio.cs;$(Shared)Services\MediaControls.cs" />
