@@ -1,0 +1,24 @@
+# A real desktop (GNOME's compositor, Wayland), a system without VLC: a film of 30 pictures a second is given.
+waitplaying 20000
+wait 2000
+counts
+wait 5000
+counts
+shot film
+fullscreen
+wait 2000
+counts
+wait 5000
+counts
+shot fullscreen
+fullscreen
+wait 800
+open bad.mp4
+wait 4000
+shot bad
+open film.mp4
+waitplaying 15000
+wait 1500
+stats
+mark alive
+quit

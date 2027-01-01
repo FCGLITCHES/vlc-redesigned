@@ -50,7 +50,11 @@ internal static class LibVlcLoader
                 return;
             }
             foreach (var folder in Folders(wanted))
+            {
+                if (!Directory.Exists(folder)) continue;
+                LoadSpares(Path.Combine(folder, "fallback"));
                 if (TryFolder(folder)) return;
+            }
             if (OperatingSystem.IsLinux() && NativeLibrary.TryLoad("libvlccore.so.9", out _core) && NativeLibrary.TryLoad("libvlc.so.5", out _vlc))
             {
                 _from = "the system";
@@ -58,7 +62,7 @@ internal static class LibVlcLoader
             }
             throw new DllNotFoundException(OperatingSystem.IsMacOS()
                 ? "libVLC was not found. Install VLC in Applications, or set VLC_REDESIGNED_LIBVLC to a VLC.app."
-                : "libVLC was not found. Install the package vlc (or libvlc5 and vlc-plugin-base), or set VLC_REDESIGNED_LIBVLC to its folder.");
+                : "libVLC was not found. The AppImage from vlc.youssefbenaida.com brings it along. Otherwise install VLC with your package manager (on Arch and Manjaro: vlc and vlc-plugin-ffmpeg), or set VLC_REDESIGNED_LIBVLC to its folder.");
         }
     }
 
@@ -72,6 +76,44 @@ internal static class LibVlcLoader
         yield return "/Applications/VLC.app";
         yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Applications", "VLC.app");
     }
+
+    /// <summary>
+    /// Libraries that should be the system's own (sound, video decoding by the graphics card) but may be missing there: each one the
+    /// system doesn't have is loaded from the app's copy, and libVLC's plugins then find it by its name.
+    /// </summary>
+    private static void LoadSpares(string folder)
+    {
+        if (!Directory.Exists(folder)) return;
+        var left = Directory.GetFiles(folder).Where(f => !NativeLibrary.TryLoad(Path.GetFileName(f), out _)).ToList();
+        if (left.Count > 0) Diagnostics.Note("not on this system, using the app's: " + string.Join(", ", left.Select(Path.GetFileName)));
+        // They need each other, in an order that isn't known: round after round until no more load.
+        while (left.RemoveAll(f => NativeLibrary.TryLoad(f, out _)) > 0) { }
+    }
+
+    /// <summary>
+    /// Gives libVLC the app's answers to its messages again, the right way. LibVLCSharp 3.10 passes the table of functions itself where
+    /// libVLC expects its address. Windows turns one into the other; elsewhere libVLC jumps to a random place, and the app
+    /// was gone as soon as a file could not be played.
+    /// </summary>
+    public static void RepairDialogs(LibVLC vlc)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var table = typeof(LibVLC).GetField("DialogCb", BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null);
+        if (table == null)
+        {
+            // No messages is better than a crash.
+            libvlc_dialog_set_callbacks(vlc.NativeReference, IntPtr.Zero, IntPtr.Zero);
+            return;
+        }
+        var at = Marshal.AllocHGlobal(Marshal.SizeOf(table));
+        Marshal.StructureToPtr(table, at, false);
+        // libVLC copies the table. The handle lives as long as the program, like libVLC itself.
+        libvlc_dialog_set_callbacks(vlc.NativeReference, at, GCHandle.ToIntPtr(GCHandle.Alloc(vlc)));
+        Marshal.FreeHGlobal(at);
+    }
+
+    [DllImport("libvlc", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void libvlc_dialog_set_callbacks(IntPtr instance, IntPtr callbacks, IntPtr data);
 
     private static bool TryFolder(string root)
     {
@@ -90,6 +132,12 @@ internal static class LibVlcLoader
             return true;
         }
         return false;
+    }
+
+    /// <summary>For libraries in this process only: programs the app starts don't see it.</summary>
+    public static void SetNative(string name, string value)
+    {
+        if (Environment.GetEnvironmentVariable(name) == null) setenv(name, value, 0);
     }
 
     // Environment.SetEnvironmentVariable changes .NET's own copy on these systems; libVLC reads the process's.

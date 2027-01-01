@@ -9,7 +9,7 @@ export VLC_REDESIGN_SETTINGS_DIR="$out/settings" VLC_REDESIGN_TRACE="$out" VLC_R
 export VLC_REDESIGN_UPDATES=http://127.0.0.1:8123/latest VLC_REDESIGN_SITE=http://127.0.0.1:8123
 "$program" > "$out/old.txt" 2>&1 & old=$!
 # The trace starts afresh with each start, so the old version's goes aside as soon as it says it is ready to go.
-for _ in $(seq 240); do grep -qs 'updatecheck download: Ready' "$out/trace.log" && cp "$out/trace.log" "$out/trace-old.log"; grep -qs 'updatecheck download: Newest 9.9.9' "$out/trace.log" && break; sleep 0.5; done
+for _ in $(seq 240); do grep -qs 'updatecheck download: Ready' "$out/trace.log" && { cp "$out/trace.log" "$out/trace-old.log"; mkdir -p "$out/old"; cp "$out"/shot-*.png "$out/old/" 2>/dev/null || true; }; grep -qs 'updatecheck download: Newest 9.9.9' "$out/trace.log" && break; sleep 0.5; done
 grep 'update' "$out/trace-old.log" || { cat "$out/trace.log" "$out/old.txt"; exit 1; }
 echo "== the new version says"; grep 'updatecheck' "$out/trace.log"
 grep -q 'updatecheck download: Newest 9.9.9' "$out/trace.log" || { echo "the new version never ran"; tail -40 "$out/trace.log" "$out/old.txt"; exit 1; }

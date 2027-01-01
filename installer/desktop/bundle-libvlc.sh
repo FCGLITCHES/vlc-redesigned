@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Collects libVLC, its plugins and every library they need, so the AppImage plays films on a system without VLC.
+# Run as root inside Debian 12: its C library (2.36) is older than that of the distributions the AppImage is for.
+#   bundle-libvlc.sh OUT_FOLDER
+set -euo pipefail
+mkdir -p "$1"; out=$(cd "$1" && pwd); rm -rf "${out:?}"/*
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -q
+apt-get install -qy --no-install-recommends libvlc5 libvlc-bin vlc-plugin-base vlc-plugin-access-extra patchelf file binutils >/dev/null
+lib=/usr/lib/x86_64-linux-gnu
+mkdir -p "$out/plugins" "$out/deps" "$out/fallback"
+cp -L $lib/libvlc.so.5 $lib/libvlccore.so.9 "$out/"
+cp -r $lib/vlc/plugins/. "$out/plugins/"
+# The player draws the picture itself: windows, desktop integration and capture of the screen stay out.
+cd "$out/plugins"
+rm -rf gui control plugins.dat notify visualization
+find video_output -type f ! -name 'libvmem_plugin.so' ! -name 'libvdummy_plugin.so' -delete
+find . -name 'libxcb_*' -delete; find . -name 'libsd_journal*' -delete; find . -type d -empty -delete
+cd "$out"
+
+# These belong to the running system (graphics driver, display, sound server, C library); a copy of another age would not fit.
+system='^(ld-linux.*|libc|libm|libdl|libpthread|librt|libresolv|libutil|libnsl|libgcc_s|libstdc\+\+|libGL|libEGL|libGLX|libGLdispatch|libOpenGL|libgbm|libX11|libX11-xcb|libxcb|libXext|libfontconfig|libfreetype|libexpat|libz|libudev)\.so'
+# The system's copy is used where there is one, and this one where there is none (see LibVlcLoader).
+spare='^(libva|libva-.*|libvdpau|libdrm|libasound|libpulse.*|libdbus-1|libsystemd|libxcb-.*|libXfixes|libXau|libXdmcp|libwayland-.*|libOpenCL)\.so'
+find . -name '*.so*' -type f -exec env LD_LIBRARY_PATH="$out" ldd {} + 2>/dev/null | awk '$2 == "=>" && $3 ~ /^\// {print $1, $3}' | sort -u | while read -r name path; do
+  [[ $name =~ ^libvlc || $name =~ $system ]] && continue
+  if [[ $name =~ $spare ]]; then cp -L "$path" "$out/fallback/$name"; else cp -L "$path" "$out/deps/$name"; fi
+done
+missing=$(find . -name '*.so*' -type f -exec env LD_LIBRARY_PATH="$out" ldd {} + 2>/dev/null | grep 'not found' | sort -u || true)
+[ -z "$missing" ] || { echo "$missing"; exit 1; }
+find plugins -name '*.so' -exec patchelf --set-rpath '$ORIGIN/../../deps:$ORIGIN/../..' {} +
+find deps fallback -type f -exec patchelf --set-rpath '$ORIGIN' {} +
+patchelf --set-rpath '$ORIGIN:$ORIGIN/deps' libvlc.so.5 libvlccore.so.9
+chmod -R u=rwX,go=rX .
+# Without this list every start would open all plugins. It holds their dates, which the image keeps.
+$lib/vlc/vlc-cache-gen "$out/plugins"
+dpkg-query -W -f '${Package} ${Version}\n' libvlc5 libavcodec59 > VERSIONS
+for p in $(dpkg-query -W -f '${Package}\n' libvlc5 vlc-plugin-base libavcodec59); do mkdir -p "licenses/$p"; cp -L "/usr/share/doc/$p/copyright" "licenses/$p/"; done
+for f in plugins/codec/libavcodec_plugin.so plugins/demux/libmkv_plugin.so plugins/access/libaccess_mms_plugin.so plugins/audio_output/libpulse_plugin.so plugins/plugins.dat; do [ -e "$f" ] || { echo "not there: $f"; exit 1; }; done
+cat VERSIONS; echo "needs: $(find . -type f -name '*.so*' -exec objdump -T {} + 2>/dev/null | grep -o 'GLIBC_2\.[0-9]*' | sort -uV | tail -1)"; du -sh .

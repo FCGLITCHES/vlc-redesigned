@@ -195,6 +195,9 @@ public partial class MainWindow
             },
             (_, _, _, _, _, _, _) => Task.CompletedTask,
             (_, _, _) => Task.CompletedTask);
+#if DESKTOP_PORT
+        Platform.LibVlcLoader.RepairDialogs(_player.LibVlc);
+#endif
     }
 
     private void AskQuestion(Dialog dialog, string title, string text, string? cancel, string? first, string? second,

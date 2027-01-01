@@ -60,6 +60,7 @@ public partial class App : Avalonia.Application
             window.Show();
             Services.Diagnostics.Mark("window shown");
             window.TakeForeground();
+            window.WatchRendering();
             if (Program.IsFirstInstance)
             {
                 _pipeCts = new CancellationTokenSource();

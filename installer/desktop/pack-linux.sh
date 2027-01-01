@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Packs a published player as a .deb and an AppImage. Both use the system's libVLC.
-#   pack-linux.sh VERSION PUBLISHED_FOLDER OUT_FOLDER [APPIMAGETOOL RUNTIME]
+# Packs a published player as a .deb, which uses the system's libVLC, and an AppImage, which brings its own.
+#   pack-linux.sh VERSION PUBLISHED_FOLDER OUT_FOLDER [APPIMAGETOOL RUNTIME LIBVLC_FOLDER]      (the last from bundle-libvlc.sh)
 set -euo pipefail
-version=$1; app=$(cd "$2" && pwd); mkdir -p "$3"; out=$(cd "$3" && pwd); tool=${4:-}; runtime=${5:-}
+version=$1; app=$(cd "$2" && pwd); mkdir -p "$3"; out=$(cd "$3" && pwd); tool=${4:-}; runtime=${5:-}; libvlc=${6:-}
 here=$(cd "$(dirname "$0")" && pwd); repo=$(cd "$here/../.." && pwd)
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 umask 022
@@ -43,7 +43,9 @@ END
 dpkg-deb --root-owner-group -Zxz --build "$deb" "$out/vlc-redesigned_${version}_amd64.deb"
 
 [ -n "$tool" ] || exit 0
+[ -d "$libvlc/plugins" ] || { echo "the AppImage needs libVLC: $libvlc"; exit 1; }
 dir="$work/AppDir"; tree "$dir"
+cp -a "$libvlc" "$dir/usr/lib/vlc-redesigned/libvlc"
 cp "$here/vlc-redesigned.desktop" "$here/vlc-redesigned.png" "$dir/"
 ln -s vlc-redesigned.png "$dir/.DirIcon"
 cat > "$dir/AppRun" <<'END'
