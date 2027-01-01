@@ -304,7 +304,7 @@ public sealed partial class VideoSurface
             if (_rate == null) return;
             int now = (int)_rate.GetValue(_timer)!;
             if (now != _set) _usual = now;   // the toolkit's own: another screen
-            int want = waiting >= 2 ? _usual + _usual / 5 : waiting == 1 && now != _usual ? now : _usual;
+            int want = waiting >= 4 ? _usual * 3 / 2 : waiting >= 2 ? _usual * 6 / 5 : waiting == 1 && now != _usual ? now : _usual;
             if (want != now) _rate.SetValue(_timer, want);
             _set = want;
         }

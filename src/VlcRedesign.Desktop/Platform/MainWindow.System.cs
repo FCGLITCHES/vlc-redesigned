@@ -43,12 +43,13 @@ public partial class MainWindow
             _fullscreen = true;
             if (_pip) ExitPip();
             SuspendLibrary();
-            _stateBeforeFullscreen = WindowState;
-            _fullscreenRestore = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+            _stateBeforeFullscreen = WindowState == WindowState.FullScreen ? WindowState.Normal : WindowState;
+            _fullscreenRestore = default;
             chrome.ResizeBorderThickness = new Thickness(0);
             chrome.CaptionHeight = 0;
             if (FullscreenScreen() is { } screen && Screens.ScreenFromWindow(this) is { } now && !screen.Bounds.Equals(now.Bounds))
             {
+                _fullscreenRestore = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
                 WindowState = WindowState.Normal;
                 Position = new PixelPoint(screen.Bounds.X + 40, screen.Bounds.Y + 40);
             }
@@ -66,13 +67,16 @@ public partial class MainWindow
             chrome.ResizeBorderThickness = new Thickness(6);
             chrome.CaptionHeight = 46;
             WindowState = _stateBeforeFullscreen == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal;
-            if (_stateBeforeFullscreen != WindowState.Maximized && !_fullscreenRestore.IsEmpty)
+            // The window manager puts the window back where it was. Asking for a place and a size before it has, GNOME took the
+            // still screen-sized window for a fullscreen one again. Only a window that was sent to another screen is fetched back.
+            if (_stateBeforeFullscreen != WindowState.Maximized && _fullscreenRestore.Width > 0) DispatcherTimer.RunOnce(() =>
             {
+                if (_fullscreen || WindowState != WindowState.Normal) return;
                 Left = _fullscreenRestore.Left;
                 Top = _fullscreenRestore.Top;
                 Width = _fullscreenRestore.Width;
                 Height = _fullscreenRestore.Height;
-            }
+            }, TimeSpan.FromMilliseconds(400));
             Cursor = null;
             PlaceVideo();
             ResumeLibrary();
@@ -92,11 +96,16 @@ public partial class MainWindow
     private void UpdateWindowFrame()
     {
         if (WindowState is not WindowState.Minimized and not WindowState.FullScreen) _stateBeforeMinimize = WindowState;
-        // The window manager can leave fullscreen on its own (a shortcut, macOS's green button): follow it.
+        // The window manager can enter and leave fullscreen on its own (a shortcut, macOS's green button): follow it.
         if (_fullscreen && WindowState is WindowState.Normal or WindowState.Maximized) Dispatcher.Post(() =>
         {
             if (_fullscreen && WindowState is WindowState.Normal or WindowState.Maximized) ToggleFullscreen();
         });
+        // Not at once: on the way out it can still report the old state.
+        else if (!_fullscreen && WindowState == WindowState.FullScreen) DispatcherTimer.RunOnce(() =>
+        {
+            if (!_fullscreen && WindowState == WindowState.FullScreen) ToggleFullscreen();
+        }, TimeSpan.FromMilliseconds(600));
         UpdateMaximizedInset();
     }
 

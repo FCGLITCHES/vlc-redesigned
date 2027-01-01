@@ -156,6 +156,8 @@ public partial class MainWindow
     /// "Insecure site" one. "Verify certificates" off accepts an unknown certificate for 24 hours; on, it is refused.
     /// "Show confirmation and error dialogs" decides whether the rest pop up or go to the on-screen message.
     /// </summary>
+    private readonly Dictionary<string, long> _vlcErrors = new();   // when each was last said
+
     private void InitDialogs()
     {
         _player.LibVlc.SetDialogHandlers(
@@ -163,6 +165,14 @@ public partial class MainWindow
             {
                 title ??= "";
                 text ??= "";
+                // Without a working sound output libVLC says so for every piece of sound, a hundred times a second.
+                lock (_vlcErrors)
+                {
+                    long now = Environment.TickCount64;
+                    bool again = _vlcErrors.TryGetValue(title + text, out long last) && now - last < 10_000;
+                    _vlcErrors[title + text] = now;
+                    if (again) return Task.CompletedTask;
+                }
                 Dispatcher.BeginInvoke(() =>
                 {
                     if (G.Bool("general.dialogs") && IsVisible) MessageDialog.Show(this, "VLC Media Player", title, text);

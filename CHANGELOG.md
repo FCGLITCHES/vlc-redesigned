@@ -5,9 +5,12 @@
 **Fixed on Mac and Linux**
 
 - **Films move.** In 1.1.0 and 1.1.1 the picture was only drawn again when something else in the window changed, so a film could show one picture every few seconds.
+- **60 pictures a second stay 60.** The film no longer waits for the rest of the window, so a menu or a busy moment doesn't hold it up.
 - **No crash on a file that can't be played.** The app closed as soon as libVLC had an error to report.
 - **The AppImage needs nothing else installed.** It brings libVLC along, so "libVLC was not found" is gone on Arch, Fedora and others.
 - It starts on systems without the older X11 libraries.
+- On GNOME, leaving full screen works the first time; the window used to jump back.
+- Without a working sound output the message about it comes once, not a hundred times a second.
 - On Linux, when the graphics driver shows only a few pictures a second, the app notices and draws without the graphics card.
 
 **New**

@@ -24,7 +24,7 @@ system='^(ld-linux.*|libc|libm|libdl|libpthread|librt|libresolv|libutil|libnsl|l
 # The system's copy is used where there is one, and this one where there is none (see LibVlcLoader).
 spare='^(libva|libva-.*|libvdpau|libdrm|libasound|libpulse.*|libdbus-1|libsystemd|libxcb-.*|libXfixes|libXau|libXdmcp|libwayland-.*|libOpenCL)\.so'
 find . -name '*.so*' -type f -exec env LD_LIBRARY_PATH="$out" ldd {} + 2>/dev/null | awk '$2 == "=>" && $3 ~ /^\// {print $1, $3}' | sort -u | while read -r name path; do
-  [[ $name =~ ^libvlc || $name =~ $system ]] && continue
+  [[ $name =~ ^libvlc(core)?\.so || $name =~ $system ]] && continue
   if [[ $name =~ $spare ]]; then cp -L "$path" "$out/fallback/$name"; else cp -L "$path" "$out/deps/$name"; fi
 done
 missing=$(find . -name '*.so*' -type f -exec env LD_LIBRARY_PATH="$out" ldd {} + 2>/dev/null | grep 'not found' | sort -u || true)
@@ -37,10 +37,14 @@ alone=$(for f in fallback/window/*; do objdump -p "$f" | awk '/NEEDED/ {print $2
 [ -z "$alone" ] || { echo "the window libraries also need: $alone"; exit 1; }
 find deps fallback -type f -exec patchelf --set-rpath '$ORIGIN' {} +
 patchelf --set-rpath '$ORIGIN:$ORIGIN/deps' libvlc.so.5 libvlccore.so.9
+# Every library must be one brought along or the system's: what is only on the machine this runs on would be missing later.
+strays=$(find . -name '*.so*' -type f -exec objdump -p {} + 2>/dev/null | awk '/NEEDED/ {print $2}' | sort -u | while read -r n; do
+  [ -e "$n" ] || [ -e "deps/$n" ] || [ -e "fallback/$n" ] || [ -e "fallback/window/$n" ] || [[ $n =~ $system ]] || echo "$n"; done)
+[ -z "$strays" ] || { echo "left out: $strays"; exit 1; }
 chmod -R u=rwX,go=rX .
 # Without this list every start would open all plugins. It holds their dates, which the image keeps.
 $lib/vlc/vlc-cache-gen "$out/plugins"
 dpkg-query -W -f '${Package} ${Version}\n' libvlc5 libavcodec59 > VERSIONS
 for p in $(dpkg-query -W -f '${Package}\n' libvlc5 vlc-plugin-base libavcodec59); do mkdir -p "licenses/$p"; cp -L "/usr/share/doc/$p/copyright" "licenses/$p/"; done
-for f in plugins/codec/libavcodec_plugin.so plugins/demux/libmkv_plugin.so plugins/access/libaccess_mms_plugin.so plugins/audio_output/libpulse_plugin.so plugins/plugins.dat; do [ -e "$f" ] || { echo "not there: $f"; exit 1; }; done
+for f in deps/libvlc_pulse.so.0 plugins/codec/libavcodec_plugin.so plugins/demux/libmkv_plugin.so plugins/access/libaccess_mms_plugin.so plugins/audio_output/libpulse_plugin.so plugins/plugins.dat; do [ -e "$f" ] || { echo "not there: $f"; exit 1; }; done
 cat VERSIONS; echo "needs: $(find . -type f -name '*.so*' -exec objdump -T {} + 2>/dev/null | grep -o 'GLIBC_2\.[0-9]*' | sort -uV | tail -1)"; du -sh .

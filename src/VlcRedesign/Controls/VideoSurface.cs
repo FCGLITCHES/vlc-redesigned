@@ -47,7 +47,11 @@ public sealed partial class VideoSurface : DrawnElement
     // video arrives every 16.7 ms), so a single "latest frame" slot would overwrite frames whenever two land between
     // ticks; the queue lets the following ticks catch up instead. It is bounded: past MaxPresentQueue frames behind,
     // the oldest is dropped and counted, so the picture never lags the audio by more than a few frames.
+#if DESKTOP_PORT
+    private const int MaxPresentQueue = 6;   // rides out a tenth of a second in which nothing can be drawn (a window changing size)
+#else
     private const int MaxPresentQueue = 3;
+#endif
     private const int BufferCount = MaxPresentQueue + 3;   // the queue, the one being copied, the one being converted, one spare
     private readonly IntPtr[] _buffers = new IntPtr[BufferCount];
     private readonly long[] _bufferStamp = new long[BufferCount];   // when libVLC displayed the frame in each buffer
