@@ -19,7 +19,7 @@ namespace VlcRedesign.Controls;
 /// callback never copies or converts. Finished frames go to the UI through three output buffers. The lock only swaps
 /// indices, so a copy on the UI thread never holds up the decoder (which would stall audio as well).
 /// </summary>
-public sealed class VideoSurface : DrawnElement
+public sealed partial class VideoSurface : DrawnElement
 {
     public static readonly DependencyProperty CornerRadiusProperty = DependencyProperty.Register(
         nameof(CornerRadius), typeof(double), typeof(VideoSurface),
@@ -186,8 +186,13 @@ public sealed class VideoSurface : DrawnElement
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.Linear);
         _convertThread = new Thread(ConvertLoop) { IsBackground = true, Name = "Video convert", Priority = FrameConverter.WorkerPriority };
         _convertThread.Start();
+#if DESKTOP_PORT
+        Loaded += (_, _) => StartFilm();
+        Unloaded += (_, _) => StopFilm();
+#else
         Loaded += (_, _) => { Volatile.Write(ref _renderArmed, 1); HookRendering(); };
         Unloaded += (_, _) => { UnhookRendering(); Volatile.Write(ref _renderArmed, 0); };
+#endif
     }
 
     // The per-frame hook runs only while frames arrive: a permanent one makes WPF compose every vsync, even when
@@ -204,6 +209,7 @@ public sealed class VideoSurface : DrawnElement
             Dispatcher.BeginInvoke(DispatcherPriority.Render, HookRendering);
     }
 
+#if !DESKTOP_PORT   // Platform/VideoSurface.Film.cs
     private void HookRendering()
     {
         _idleRenderTicks = 0;
@@ -231,6 +237,7 @@ public sealed class VideoSurface : DrawnElement
         lock (_sync) waiting = _readyQueue.Count > 0;
         if (waiting) RequestRender();
     }
+#endif
 
     public double CornerRadius
     {
@@ -504,6 +511,9 @@ public sealed class VideoSurface : DrawnElement
     /// <summary>Drops the last frame (e.g. after Stop) so the frame goes back to the background.</summary>
     public void Clear()
     {
+#if DESKTOP_PORT
+        if (_holdNextClear) FillBitmap();
+#endif
         bool hold = _holdNextClear;
         _holdNextClear = false;
         if (!hold) _still = null;
@@ -585,6 +595,9 @@ public sealed class VideoSurface : DrawnElement
     /// <summary>Copies the current frame for snapshots / thumbnails.</summary>
     public BitmapSource? CaptureFrame()
     {
+#if DESKTOP_PORT
+        FillBitmap();
+#endif
         if (_bitmap == null) return null;
         var visible = Visible;
         if (visible == _pictureSize) return _bitmap.Clone();
@@ -643,6 +656,10 @@ public sealed class VideoSurface : DrawnElement
         if (r > 0) dc.PushClip(new RectangleGeometry(bounds, r, r));
         dc.DrawRectangle(Background, null, bounds);
 
+#if DESKTOP_PORT
+        if (PlaceFilm(bounds)) { }
+        else
+#endif
         if (_bitmap != null)
         {
             var visible = Visible;
@@ -655,9 +672,6 @@ public sealed class VideoSurface : DrawnElement
             dc.PushTransform(new ScaleTransform(FlipHorizontal ? -1 : 1, FlipVertical ? -1 : 1));
             dc.PushClip(new RectangleGeometry(new Rect(-w / 2, -h / 2, w, h)));
             dc.DrawImage(_bitmap, new Rect(-fw / 2, -fh / 2, fw * padX, fh * padY));
-#if DESKTOP_PORT
-            if (_undrawn) { _undrawn = false; Interlocked.Increment(ref _presented); }
-#endif
             dc.Pop();
             dc.Pop();
             dc.Pop();
@@ -668,18 +682,7 @@ public sealed class VideoSurface : DrawnElement
         if (r > 0) dc.Pop();
     }
 
-#if DESKTOP_PORT
-    // WPF draws a bitmap again whenever its pixels change; Avalonia only when it is told to. Without this the film stood still
-    // until something else in the window changed. Frames count as presented when they are drawn, not when they are written.
-    private bool _undrawn;
-
-    private void Redraw()
-    {
-        _undrawn = true;
-        InvalidateVisual();
-    }
-#endif
-
+#if !DESKTOP_PORT
     private void OnRendering(object? sender, EventArgs e)
     {
         Diagnostics.Count(Counter.RenderTicks);
@@ -748,11 +751,7 @@ public sealed class VideoSurface : DrawnElement
 
                 _bitmap!.WritePixels(new Int32Rect(0, 0, l.Width, l.Height), _buffers[index], _bufferSize, l.Pitch);
                 long t1 = Stopwatch.GetTimestamp();
-#if DESKTOP_PORT
-                Redraw();
-#else
                 Interlocked.Increment(ref _presented);
-#endif
                 if (Diagnostics.Trace != null)
                 {
                     if (_lastPresent == 0) Diagnostics.Mark("first picture handed to WPF");
@@ -767,6 +766,7 @@ public sealed class VideoSurface : DrawnElement
             lock (_sync) _shown = -1;
         }
     }
+#endif
 
     // ---- frames from elsewhere: reverse playback (UI thread) ----
 
@@ -1326,6 +1326,9 @@ public sealed class VideoSurface : DrawnElement
     // Caller holds all three locks.
     private void FreeBuffers()
     {
+#if DESKTOP_PORT
+        KeepFilm();
+#endif
         for (int i = 0; i < BufferCount; i++)
         {
             Free(ref _buffers[i]);

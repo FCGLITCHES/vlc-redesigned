@@ -1,5 +1,5 @@
 # A real desktop (GNOME's compositor, Wayland), a system without VLC: a film of 30 pictures a second is given.
-# seen.sh records the window for four seconds after the shots "film" and "fullscreen".
+# seen.sh records the window for four seconds after the shots "film", "fullscreen", "window60" and "full60".
 waitplaying 20000
 wait 2000
 shot film
@@ -25,8 +25,17 @@ stats
 open film60.mp4
 waitplaying 15000
 wait 1500
+shot window60
 counts
 wait 6000
 counts
+fullscreen
+wait 2000
+shot full60
+counts
+wait 6000
+counts
+fullscreen
+wait 500
 mark alive
 quit
