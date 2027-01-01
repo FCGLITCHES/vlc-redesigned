@@ -11,6 +11,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import com.fcglitches.vlcredesign.Usage
 
 /** Compose-observable snapshot of the session's player, fed by the MediaController. */
 class PlayerState {
@@ -51,6 +52,7 @@ class PlayerState {
         override fun onPlayerError(e: androidx.media3.common.PlaybackException) {
             error = e.errorCodeName.removePrefix("ERROR_CODE_").replace('_', ' ').lowercase()
                 .replaceFirstChar { it.uppercase() }
+            Usage.cantPlay(mediaId, e.errorCodeName)
         }
     }
 

@@ -40,7 +40,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fcglitches.vlcredesign.AppViewModel
 import com.fcglitches.vlcredesign.R
+import com.fcglitches.vlcredesign.Route
 import com.fcglitches.vlcredesign.Settings
+import com.fcglitches.vlcredesign.Usage
 import com.fcglitches.vlcredesign.supportsPip
 import kotlinx.coroutines.launch
 
@@ -50,7 +52,7 @@ private enum class SettingsSection(val label: String, @DrawableRes val icon: Int
     Audio("Audio", R.drawable.vlc_ui_audio, "Equalizer, effects and language"),
     Subtitles("Subtitles", R.drawable.vlc_ui_subtitles, "How captions look and which language comes first"),
     Library("Library", R.drawable.vlc_ui_folder, "How Videos and Music are laid out"),
-    Data("Your data", R.drawable.vlc_ui_privacy, "Everything this app remembers, kept on this device"),
+    Data("Your data", R.drawable.vlc_ui_privacy, "What this app remembers, and what it may share"),
     About("About", R.drawable.vlc_ui_info, ""),
 }
 
@@ -67,7 +69,7 @@ fun SettingsScreen(vm: AppViewModel, padding: PaddingValues) {
     val chip: @Composable (SettingsSection, Modifier) -> Unit = { section, m ->
         Row(
             m.tvFocus(6.dp, first = section == SettingsSection.Playback).clip(RoundedCornerShape(6.dp)).background(Vlc.Raised)
-                .clickableNoRipple { offsets[section]?.let { y -> scope.launch { scroll.animateScrollTo(y) } } }
+                .clickableNoRipple { if (section == SettingsSection.About) vm.navigate(Route.About) else offsets[section]?.let { y -> scope.launch { scroll.animateScrollTo(y) } } }
                 .padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -145,6 +147,9 @@ fun SettingsScreen(vm: AppViewModel, padding: PaddingValues) {
                     Counter(u.playlists.size, "playlists", Modifier.weight(1f))
                     Counter(u.favorites.size, "favorites", Modifier.weight(1f))
                 }
+                SettingRow("Share anonymous usage and errors", detail = "Which parts of the app you use and where it fails. Never file names, links or searches.") {
+                    VlcToggle(s.shareUsage == Usage.YES, { vm.answerUsage(it) })
+                }
                 SettingRow("History", detail = "What you played and when") {
                     VlcButton("Clear", { confirm = "Clear your play history?" to { u.clearHistory() } }, primary = false)
                 }
@@ -158,23 +163,6 @@ fun SettingsScreen(vm: AppViewModel, padding: PaddingValues) {
                             vm.forgetAllResume()
                         }
                     }, primary = false, icon = R.drawable.vlc_ui_remove)
-                }
-            }
-
-            Section(SettingsSection.About, offsets) {
-                val version = remember {
-                    runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
-                }
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Vlc.AccentDeep).padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Cone(Modifier.size(44.dp))
-                    Spacer(Modifier.width(16.dp))
-                    Column {
-                        Text("VLC Redesign", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = Vlc.Fg)
-                        Text("Version $version · playback by Media3 ExoPlayer", style = MaterialTheme.typography.bodySmall, color = Vlc.Fg2)
-                    }
                 }
             }
         }

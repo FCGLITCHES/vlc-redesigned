@@ -43,6 +43,7 @@ sealed interface Route {
     data object History : Route
     data object Search : Route
     data object Settings : Route
+    data object About : Route
 }
 
 /** What the long-press menu was opened on, and where, so it can offer "Remove from …". */
@@ -89,6 +90,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var properties by mutableStateOf<MediaEntry?>(null)
     var addToPlaylist by mutableStateOf<List<MediaRef>?>(null)
     var showStreamDialog by mutableStateOf(false)
+    /** Whether to ask about sharing usage once the screen is free. */
+    var askUsage by mutableStateOf(false)
+    /** An address to open on another device. */
+    var address by mutableStateOf<String?>(null)
     var message by mutableStateOf<String?>(null); private set
     var messageKey by mutableIntStateOf(0); private set
 
@@ -101,6 +106,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val resumeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> resumeEntries = resumeStore.all() }
 
     init {
+        Usage.follow(app, settings.shareUsage)
         resumeStore.register(resumeListener)
         controllerFuture.addListener({
             val c = runCatching { controllerFuture.get() }.getOrNull() ?: return@addListener
@@ -117,10 +123,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (t == tab && stack.isEmpty() && t == Tab.Videos) videoFolder = ""
         tab = t
         stack = emptyList()
+        Usage.count("tab." + t.name.lowercase())
     }
 
     fun navigate(route: Route) {
         stack = stack + route
+        Usage.count(
+            when (route) {
+                is Route.Album -> "album"
+                is Route.Artist -> "artist"
+                is Route.Genre -> "genre"
+                is Route.PlaylistDetail -> "playlist"
+                Route.Favorites -> "favorites"
+                is Route.Podcast -> "podcast"
+                Route.History -> "history"
+                Route.Search -> "search"
+                Route.Settings -> "settings"
+                Route.About -> "about"
+            }
+        )
+    }
+
+    fun answerUsage(share: Boolean) {
+        askUsage = false
+        settings.shareUsage = if (share) Usage.YES else Usage.NO
+        Usage.follow(getApplication(), settings.shareUsage)
     }
 
     /** Returns false when there was nothing to go back from. */
@@ -179,6 +206,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (queue.isEmpty()) return
         val i = index.coerceIn(queue.indices)
         val first = queue[i]
+        Usage.count("play." + if (first.isStream) "stream" else if (first.isVideo) "video" else "music")
         val start = if (settings.resumePlayback && !first.isStream) resumeStore.get(first.id)?.positionMs ?: 0 else 0
         queue.filter { it.id !in byId }.forEach { external[it.id] = it }
         withController { c ->
@@ -198,6 +226,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val c = controller
         if (c == null || c.mediaItemCount == 0) return play(entries)
         entries.forEach { if (it.id !in byId) external[it.id] = it }
+        Usage.count("play-next")
         c.addMediaItems(c.currentMediaItemIndex + 1, entries.map { it.toMediaItem() })
         toast(if (entries.size == 1) "Plays next: ${entries[0].title}" else "${entries.size} items play next")
     }
@@ -207,6 +236,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val c = controller
         if (c == null || c.mediaItemCount == 0) return play(entries, open = false)
         entries.forEach { if (it.id !in byId) external[it.id] = it }
+        Usage.count("add-to-queue")
         c.addMediaItems(entries.map { it.toMediaItem() })
         toast(if (entries.size == 1) "Added to queue: ${entries[0].title}" else "${entries.size} items added to queue")
     }
@@ -235,6 +265,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun forgetAllResume() = resumeStore.clearAll()
 
     fun toggleFavorite(entry: MediaEntry) {
+        Usage.count("favorite")
         val now = userData.toggleFavorite(entry.toRef())
         toast(if (now) "Added to Favorites" else "Removed from Favorites")
     }
@@ -257,6 +288,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             toast("Enter the podcast's RSS feed address")
             return
         }
+        Usage.count("podcast-added")
         loadFeed(clean) { feed ->
             userData.addPodcast(feed.podcast)
             toast("Subscribed to ${feed.podcast.title}")

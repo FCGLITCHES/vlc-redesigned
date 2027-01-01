@@ -13,8 +13,11 @@ android {
         applicationId = "com.fcglitches.vlcredesign"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.4.0"
+        // The update test builds a second, newer app: -PappCode=99 -PappVersion=9.9.9, both looking at a server of its own.
+        versionCode = (findProperty("appCode") as String?)?.toInt() ?: 5
+        versionName = findProperty("appVersion") as String? ?: "0.5.0"
+        buildConfigField("String", "SITE", "\"${findProperty("site") ?: "https://vlc.youssefbenaida.com"}\"")
+        buildConfigField("String", "UPDATES", "\"${findProperty("updates") ?: "https://api.github.com/repos/FCGLITCHES/vlc-redesigned/releases/latest"}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -33,6 +36,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

@@ -53,13 +53,19 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) handleIntent(intent)
+        if (savedInstanceState == null) {
+            handleIntent(intent)
+            vm.settings.starts++
+            vm.askUsage = vm.settings.shareUsage == Usage.ASK && vm.settings.starts > 1
+        }
 
         lifecycle.addObserver(LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) Updater.daily(this)
             if (event != Lifecycle.Event.ON_STOP || isChangingConfigurations) return@LifecycleEventObserver
             // Closing the floating window stops the activity: that means "stop watching".
             // With background play off, leaving the app (home, app switch, screen off) pauses too.
             if (vm.inPip || !vm.settings.backgroundPlay) vm.controller?.pause()
+            Usage.leave()
         })
 
         setContent {
@@ -115,6 +121,7 @@ class MainActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         vm.inPip = isInPictureInPictureMode
+        if (isInPictureInPictureMode) Usage.count("picture-in-picture")
     }
 
     private fun handleIntent(intent: Intent?) {

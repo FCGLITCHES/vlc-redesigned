@@ -125,6 +125,7 @@ import com.fcglitches.vlcredesign.AppViewModel
 import com.fcglitches.vlcredesign.MainActivity
 import com.fcglitches.vlcredesign.R
 import com.fcglitches.vlcredesign.Settings
+import com.fcglitches.vlcredesign.Usage
 import com.fcglitches.vlcredesign.library.Thumbnails
 import com.fcglitches.vlcredesign.library.rememberThumbnail
 import com.fcglitches.vlcredesign.playback.PlaybackService
@@ -179,7 +180,7 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
     val tabs = if (ps.isVideo) VIDEO_TABS else AUDIO_TABS
 
     LaunchedEffect(ps.isVideo) { if (panel != null && panel !in tabs) panel = PanelTab.Playback }
-    val openPanel: (PanelTab) -> Unit = { panel = it; lastPanel = it; poke++ }
+    val openPanel: (PanelTab) -> Unit = { panel = it; lastPanel = it; poke++; Usage.count("panel." + it.name.lowercase()) }
 
     BackHandler {
         when {
@@ -241,6 +242,7 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
         }
     }
     val snapshot: () -> Unit = {
+        Usage.count("snapshot")
         val bitmap = (playerView?.videoSurfaceView as? TextureView)?.bitmap
         if (bitmap == null) toast.show("No picture to capture yet")
         else scope.launch {
@@ -355,7 +357,7 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
                             onPanel = togglePanel,
                             onTogglePanel = { if (panel != null) panel = null else openPanel(lastPanel) },
                             onPip = enterPip,
-                            onLock = { locked = true; panel = null; toast.show("Screen locked") },
+                            onLock = { Usage.count("lock"); locked = true; panel = null; toast.show("Screen locked") },
                             onInteract = { poke++ },
                             onControlsTop = { controlsTop = it },
                             remote = remote,
