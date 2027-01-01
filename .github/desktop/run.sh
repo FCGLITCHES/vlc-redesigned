@@ -11,7 +11,9 @@ here=$(cd "$(dirname "$0")" && pwd)
 app=$(cd "$1" && pwd)/VlcRedesign; script=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 rm -rf "$3"; mkdir -p "$3/settings"; out=$(cd "$3" && pwd); shift 3
 cp "$here/settings.json" "$out/settings/settings.json"
-export VLC_REDESIGN_SETTINGS_DIR="$out/settings" VLC_REDESIGN_TRACE="$out" VLC_REDESIGN_SCRIPT="$script" VLC_REDESIGN_LIBVLCOPTS="--aout=adummy"
+export VLC_REDESIGN_SETTINGS_DIR="$out/settings" VLC_REDESIGN_TRACE="$out" VLC_REDESIGN_SCRIPT="$script" 
+# REAL=1: the sound output the system has, or none.
+[ -n "${REAL:-}" ] || export VLC_REDESIGN_LIBVLCOPTS="--aout=adummy"
 export APP="$app" OUT="$out"
 [ -x "$app" ] || chmod +x "$app"
 

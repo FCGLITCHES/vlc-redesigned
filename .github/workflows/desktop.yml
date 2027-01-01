@@ -47,8 +47,6 @@ jobs:
           mkdir out/distro-media
           ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=30:d=60 -f lavfi -i sine=330:d=60 -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac out/distro-media/film.mp4
           sed 's/avc1/zzz1/g' out/distro-media/film.mp4 > out/distro-media/bad.mp4
-      - uses: actions/upload-artifact@v4
-        with: { name: distro-media, path: out/distro-media, retention-days: 1 }
       - name: Publish
         run: |
           echo "V=$(grep -oPm1 '(?<=<Version>)[^<]+' src/VlcRedesign.Desktop/VlcRedesign.Desktop.csproj)" >> "$GITHUB_ENV"
@@ -60,6 +58,10 @@ jobs:
           echo "f5f0ad52c6ee28a222eb10838c231469a10ad325f84063d3bc0aadf08164b3ec  out/ffmpeg.tar.xz" | sha256sum -c
           mkdir out/ffmpeg; tar xf out/ffmpeg.tar.xz -C out/ffmpeg --strip-components=1
           for l in avutil.so.59 swresample.so.5 swscale.so.8 avcodec.so.61 avformat.so.61; do cp -L "out/ffmpeg/lib/lib$l" out/app/; done
+          # To record the player's window on the other distributions, without installing anything there.
+          mkdir -p out/distro-media/ffmpeg; cp -r out/ffmpeg/bin out/ffmpeg/lib out/distro-media/ffmpeg/; tar cf out/distro-media.tar -C out distro-media
+      - uses: actions/upload-artifact@v4
+        with: { name: distro-media, path: out/distro-media.tar, retention-days: 1 }
       - uses: actions/download-artifact@v4
         with: { name: libvlc, path: out }
       - run: tar xpf out/libvlc.tar -C out
@@ -118,8 +120,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: linux-packages, path: packages }
       - uses: actions/download-artifact@v4
-        with: { name: distro-media, path: media }
-      - run: docker run --rm --security-opt seccomp=unconfined -v "$PWD:/w" -w /w ${{ matrix.image }} bash .github/desktop/distro.sh packages/*.AppImage media shots ${{ matrix.sound }}
+        with: { name: distro-media, path: . }
+      - run: tar xf distro-media.tar
+      - run: docker run --rm --security-opt seccomp=unconfined -v "$PWD:/w" -w /w ${{ matrix.image }} bash .github/desktop/distro.sh packages/*.AppImage distro-media shots ${{ matrix.sound }}
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "distro-${{ matrix.name }}", path: shots }
@@ -135,6 +138,8 @@ jobs:
         with: { dotnet-version: 10.0.x }
       - uses: actions/download-artifact@v4
         with: { name: media, path: out/media }
+      - uses: actions/download-artifact@v4
+        with: { name: distro-media, path: out }
       - uses: actions/cache@v4
         id: ffmpeg
         with: { path: out/ffmpeg, key: "ffmpeg-macos-${{ hashFiles('installer/desktop/build-ffmpeg-macos.sh') }}" }
@@ -167,6 +172,20 @@ jobs:
           mkdir -p out/mount out/intel; hdiutil attach out/packages/*-x86_64.dmg -nobrowse -mountpoint out/mount -quiet
           cp -R "out/mount/VLC Redesigned.app" out/intel/; hdiutil detach out/mount -quiet
           LIMIT=150 bash .github/desktop/run.sh "out/intel/VLC Redesigned.app/Contents/MacOS" .github/desktop/film.txt out/shots/intel "out/media/Test film.mp4"
+      - name: As people use it
+        if: ${{ !cancelled() }}
+        # Both apps with the sound output the Mac has, a file nobody can play, and a recording of the screen: does the film move?
+        run: |
+          brew install -q ffmpeg >/dev/null 2>&1; tar xf out/distro-media.tar -C out; m="$PWD/out/distro-media"; bad=0
+          sed "s#^open #&$m/#" .github/desktop/distro.txt > out/real.txt
+          for a in real "real-intel"; do
+            [ $a = real ] && app="out/VLC Redesigned.app" || app="out/intel/VLC Redesigned.app"
+            rm -f out/shots/$a/shot-*; (sleep 3; bash .github/desktop/seen.sh "$PWD/out/shots/$a" film fullscreen > out/$a.txt 2>&1) &
+            REAL=1 LIMIT=150 bash .github/desktop/run.sh "$app/Contents/MacOS" out/real.txt out/shots/$a "$m/film.mp4" || bad=1
+            wait; cat out/$a.txt
+            [ "$(awk '/: seen/ && $3 >= 20' out/$a.txt | wc -l)" -eq 2 ] || { echo "$a: the film does not move as it should on the screen"; bad=1; }
+          done
+          exit $bad
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: macos-screenshots, path: out/shots }

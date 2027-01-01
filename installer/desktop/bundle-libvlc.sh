@@ -6,9 +6,10 @@ set -euo pipefail
 mkdir -p "$1"; out=$(cd "$1" && pwd); rm -rf "${out:?}"/*
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-apt-get install -qy --no-install-recommends libvlc5 libvlc-bin vlc-plugin-base vlc-plugin-access-extra patchelf file binutils >/dev/null
+apt-get install -qy --no-install-recommends libvlc5 libvlc-bin vlc-plugin-base vlc-plugin-access-extra patchelf file binutils \
+  libice6 libsm6 libuuid1 libxrandr2 libxi6 libxcursor1 libxrender1 libxfixes3 >/dev/null
 lib=/usr/lib/x86_64-linux-gnu
-mkdir -p "$out/plugins" "$out/deps" "$out/fallback"
+mkdir -p "$out/plugins" "$out/deps" "$out/fallback/window"
 cp -L $lib/libvlc.so.5 $lib/libvlccore.so.9 "$out/"
 cp -r $lib/vlc/plugins/. "$out/plugins/"
 # The player draws the picture itself: windows, desktop integration and capture of the screen stay out.
@@ -29,6 +30,8 @@ done
 missing=$(find . -name '*.so*' -type f -exec env LD_LIBRARY_PATH="$out" ldd {} + 2>/dev/null | grep 'not found' | sort -u || true)
 [ -z "$missing" ] || { echo "$missing"; exit 1; }
 find plugins -name '*.so' -exec patchelf --set-rpath '$ORIGIN/../../deps:$ORIGIN/../..' {} +
+# Not for libVLC: the window toolkit asks for these by name, and a system with Wayland alone may lack them.
+for l in libICE.so.6 libSM.so.6 libuuid.so.1 libXrandr.so.2 libXi.so.6 libXcursor.so.1 libXrender.so.1 libXfixes.so.3; do cp -L $lib/$l fallback/window/; done
 find deps fallback -type f -exec patchelf --set-rpath '$ORIGIN' {} +
 patchelf --set-rpath '$ORIGIN:$ORIGIN/deps' libvlc.so.5 libvlccore.so.9
 chmod -R u=rwX,go=rX .

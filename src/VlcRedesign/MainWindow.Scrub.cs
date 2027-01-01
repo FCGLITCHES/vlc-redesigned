@@ -98,7 +98,13 @@ public partial class MainWindow
             IsHitTestVisible = false, Focusable = false, StaysOpen = true, PopupAnimation = PopupAnimation.None,
         };
         _scrub = new ScrubPreview(Dispatcher, _player.LibVlc);
-        _scrub.FrameReady += (img, _) => _scrubImage.Source = img;
+        _scrub.FrameReady += (img, _) =>
+        {
+            _scrubImage.Source = img;
+#if DESKTOP_PORT
+            _scrubImage.InvalidateVisual(); // the same bitmap with other pixels: Avalonia has to be told
+#endif
+        };
     }
 
     private void ShowScrub(double fraction)

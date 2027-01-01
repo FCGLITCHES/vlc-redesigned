@@ -655,6 +655,9 @@ public sealed class VideoSurface : DrawnElement
             dc.PushTransform(new ScaleTransform(FlipHorizontal ? -1 : 1, FlipVertical ? -1 : 1));
             dc.PushClip(new RectangleGeometry(new Rect(-w / 2, -h / 2, w, h)));
             dc.DrawImage(_bitmap, new Rect(-fw / 2, -fh / 2, fw * padX, fh * padY));
+#if DESKTOP_PORT
+            if (_undrawn) { _undrawn = false; Interlocked.Increment(ref _presented); }
+#endif
             dc.Pop();
             dc.Pop();
             dc.Pop();
@@ -664,6 +667,18 @@ public sealed class VideoSurface : DrawnElement
 
         if (r > 0) dc.Pop();
     }
+
+#if DESKTOP_PORT
+    // WPF draws a bitmap again whenever its pixels change; Avalonia only when it is told to. Without this the film stood still
+    // until something else in the window changed. Frames count as presented when they are drawn, not when they are written.
+    private bool _undrawn;
+
+    private void Redraw()
+    {
+        _undrawn = true;
+        InvalidateVisual();
+    }
+#endif
 
     private void OnRendering(object? sender, EventArgs e)
     {
@@ -733,7 +748,11 @@ public sealed class VideoSurface : DrawnElement
 
                 _bitmap!.WritePixels(new Int32Rect(0, 0, l.Width, l.Height), _buffers[index], _bufferSize, l.Pitch);
                 long t1 = Stopwatch.GetTimestamp();
+#if DESKTOP_PORT
+                Redraw();
+#else
                 Interlocked.Increment(ref _presented);
+#endif
                 if (Diagnostics.Trace != null)
                 {
                     if (_lastPresent == 0) Diagnostics.Mark("first picture handed to WPF");
@@ -797,6 +816,9 @@ public sealed class VideoSurface : DrawnElement
             VideoSizeChanged?.Invoke(this, EventArgs.Empty);
         }
         _bitmap.WritePixels(new Int32Rect(0, 0, l.Width, l.Height), _externalOut, size, l.Pitch);
+#if DESKTOP_PORT
+        InvalidateVisual();
+#endif
         _externalPresented++;
     }
 

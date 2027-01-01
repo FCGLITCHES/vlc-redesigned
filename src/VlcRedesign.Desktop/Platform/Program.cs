@@ -46,6 +46,7 @@ internal static class Program
             // Avalonia paces itself. A driver that also waits for the screen on every window (NVIDIA's under Wayland) holds all of them up.
             LibVlcLoader.SetNative("__GL_SYNC_TO_VBLANK", "0");
             LibVlcLoader.SetNative("vblank_mode", "0");
+            LibVlcLoader.LoadWindowSpares();
         }
         LibVlcLoader.Attach();
         Warmup.Begin(args);

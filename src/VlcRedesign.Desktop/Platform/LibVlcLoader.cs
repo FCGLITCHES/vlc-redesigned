@@ -90,6 +90,9 @@ internal static class LibVlcLoader
         while (left.RemoveAll(f => NativeLibrary.TryLoad(f, out _)) > 0) { }
     }
 
+    /// <summary>What the window itself needs and a bare system may not have, before the window toolkit asks for it.</summary>
+    public static void LoadWindowSpares() => LoadSpares(Path.Combine(AppContext.BaseDirectory, "libvlc", "fallback", "window"));
+
     /// <summary>
     /// Gives libVLC the app's answers to its messages again, the right way. LibVLCSharp 3.10 passes the table of functions itself where
     /// libVLC expects its address. Windows turns one into the other; elsewhere libVLC jumps to a random place, and the app
