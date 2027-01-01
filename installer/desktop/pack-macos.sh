@@ -32,7 +32,14 @@ cp "$repo/LICENSE" "$repo/THIRD-PARTY.md" "$inside/Resources/"; cp -R "$repo/LIC
 exe="$inside/MacOS/VlcRedesign"; chmod +x "$exe"
 install_name_tool -add_rpath @executable_path/../Frameworks/libvlc/lib -add_rpath @executable_path "$exe"
 # Signed for this machine only ("-"): Apple's notarisation needs a developer account.
-find "$inside/MacOS" -name '*.dylib' -exec codesign --force --timestamp=none --sign - {} +
+# .NET's own signatures come off first: codesign stops at one whose two dates are minutes apart.
+find "$inside/MacOS" -type f \( -name '*.dylib' -o -perm -u+x \) -print0 | while IFS= read -r -d '' f; do
+  # Not the program itself: signing that signs the whole app, which comes last.
+  [ "$f" != "$exe" ] || continue
+  file -b "$f" | grep -q Mach-O || continue
+  codesign --remove-signature "$f"
+  codesign --force --timestamp=none --sign - "$f"
+done
 codesign --force --deep --timestamp=none --sign - --entitlements "$here/macos.entitlements" "$bundle"
 codesign --verify --verbose "$bundle"
 
