@@ -25,7 +25,9 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$env:V" installer\setup.iss
           if ($LASTEXITCODE) { exit 1 }
           7z a -mx7 "out\vlc-redesigned-$env:V-win64.zip" .\out\app\* | Out-Null
-          Get-ChildItem out -File | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)" } | Set-Content out\SHA256SUMS.txt
+          # Unix line ends, or sha256sum -c looks for names that end in a carriage return.
+          $sums = Get-ChildItem out -File | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)`n" }
+          Set-Content out\SHA256SUMS.txt (-join $sums) -NoNewline
       - name: Draft release
         shell: pwsh
         env: { GH_TOKEN: '${{ github.token }}' }
