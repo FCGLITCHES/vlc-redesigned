@@ -38,6 +38,7 @@ public sealed partial class VideoSurface
     private int _filmWidth, _filmHeight, _filmPitch, _filmGeneration = -1;
     private long _filmStamp, _filmNumber, _bitmapNumber = -1;
     private bool _filmOwned;
+    private long _behind;                      // since when pictures have been waiting; 0 when the film is in step
 
     /// <summary>Set while the window is drawn into a picture: that goes without the drawing thread's layers.</summary>
     public static int Picturing;
@@ -159,6 +160,17 @@ public sealed partial class VideoSurface
                 if (_staleVout) Diagnostics.Count(Counter.StalePresented);
                 if (_filmOwned) Free(ref _film);
                 _filmOwned = false;
+                // Pictures that wait are caught up with by drawing faster. A screen no faster than the film can't do that, and the
+                // picture would stay behind the sound: after two seconds one is left out, and another every half second.
+                if (_readyQueue.Count < 4 || _player?.Rate > 1.001f) _behind = 0;
+                else if (_behind == 0) _behind = Stopwatch.GetTimestamp();
+                else if (Stopwatch.GetElapsedTime(_behind).TotalSeconds > 2)
+                {
+                    _behind += Stopwatch.Frequency / 2;
+                    _readyQueue.Dequeue();
+                    Interlocked.Increment(ref _uiReplaced);
+                    Diagnostics.Count(Counter.UiReplaced);
+                }
                 _shown = _readyQueue.Dequeue();
                 waiting = _readyQueue.Count;
                 _film = _buffers[_shown];

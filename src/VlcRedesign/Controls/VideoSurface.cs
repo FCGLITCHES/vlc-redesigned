@@ -48,10 +48,11 @@ public sealed partial class VideoSurface : DrawnElement
     // ticks; the queue lets the following ticks catch up instead. It is bounded: past MaxPresentQueue frames behind,
     // the oldest is dropped and counted, so the picture never lags the audio by more than a few frames.
 #if DESKTOP_PORT
-    private const int MaxPresentQueue = 6;   // rides out a tenth of a second in which nothing can be drawn (a window changing size)
+    private const int MaxPresentQueue = 12;   // rides out a fifth of a second in which nothing can be drawn (a window changing size)
 #else
     private const int MaxPresentQueue = 3;
 #endif
+    private const int FastPresentQueue = MaxPresentQueue < 6 ? MaxPresentQueue : 6;
     private const int BufferCount = MaxPresentQueue + 3;   // the queue, the one being copied, the one being converted, one spare
     private readonly IntPtr[] _buffers = new IntPtr[BufferCount];
     private readonly long[] _bufferStamp = new long[BufferCount];   // when libVLC displayed the frame in each buffer
@@ -945,8 +946,6 @@ public sealed partial class VideoSurface : DrawnElement
         lock (_sync)
         {
             FreeBuffers();
-            for (int i = 0; i < BufferCount; i++)
-                _buffers[i] = (IntPtr)NativeMemory.AlignedAlloc((nuint)(outPitch * outRows), 64);
             _scratch = (IntPtr)NativeMemory.AlignedAlloc((nuint)(outPitch * outRows), 64);
             _lumaPlane = (IntPtr)NativeMemory.AlignedAlloc((nuint)(dw * dh), 64);
             if (Diagnostics.Verify)
@@ -1258,7 +1257,8 @@ public sealed partial class VideoSurface : DrawnElement
                             }
                             _readyQueue.Clear();
                         }
-                        if (_readyQueue.Count >= MaxPresentQueue)
+                        // Above 1× the line is always full, so a long one would only hold the picture back.
+                        if (_readyQueue.Count >= MaxPresentQueue || (_readyQueue.Count >= FastPresentQueue && _player?.Rate > 1.001f))
                         {
                             // The UI fell MaxPresentQueue frames behind: the oldest waiting frame is never shown.
                             _readyQueue.Dequeue();
@@ -1314,10 +1314,15 @@ public sealed partial class VideoSurface : DrawnElement
 
     // A buffer nobody is using: not waiting in the queue and not being copied. There is always one, because the queue
     // holds at most MaxPresentQueue (and drops its oldest before taking more). Caller holds _sync.
-    private int FreeIndex()
+    // Made when first needed: a player that keeps up only ever uses two or three of them.
+    private unsafe int FreeIndex()
     {
         for (int i = 0; i < BufferCount; i++)
-            if (i != _shown && !_readyQueue.Contains(i)) return i;
+            if (i != _shown && !_readyQueue.Contains(i))
+            {
+                if (_buffers[i] == IntPtr.Zero) _buffers[i] = (IntPtr)NativeMemory.AlignedAlloc((nuint)_bufferSize, 64);
+                return i;
+            }
         throw new InvalidOperationException("no free output buffer");
     }
 
