@@ -39,6 +39,7 @@ public partial class MainWindow
         var chrome = WindowChrome.GetWindowChrome(this);
         if (!_fullscreen)
         {
+            Usage.Count("fullscreen");
             _fullscreen = true;
             if (_pip) ExitPip();
             SuspendLibrary();

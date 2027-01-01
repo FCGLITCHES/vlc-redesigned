@@ -16,6 +16,9 @@ public partial class App : Avalonia.Application
     /// <summary>Set to open the app again once this one has closed: the file to play, or "" for none.</summary>
     internal static string? ReopenWith;
 
+    /// <summary>Set with <see cref="ReopenWith"/> to put the new version in place before opening again.</summary>
+    internal static bool UpdateOnExit;
+
     public override void Initialize()
     {
         Services.Diagnostics.Mark("OnStartup");
@@ -97,6 +100,8 @@ public partial class App : Avalonia.Application
         Lifetime.Closing = true;
         _pipeCts?.Cancel();
         Program.InstanceMutex?.Dispose();
+        Services.Usage.Finish();
+        if (UpdateOnExit && Services.Updater.Launch()) return;
         if (ReopenWith == null || Environment.ProcessPath is not { } exe) return;
         // An AppImage runs from a mount that goes when it ends: start the image itself.
         if (Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } image) exe = image;

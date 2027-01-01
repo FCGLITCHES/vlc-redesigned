@@ -21,6 +21,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         if (args is ["--prepare"]) return Warmup.Prepare();
+        if (args is [Updater.ReplaceArg, var folder, var oldProcess]) return Updater.Replace(folder, oldProcess);
         Diagnostics.Mark("Main");
         // A test instance (isolated settings folder) neither takes nor answers the single-instance pipe, so it can
         // never capture files the user opens in their own player; one in a named group answers only that group.

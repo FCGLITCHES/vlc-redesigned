@@ -109,6 +109,7 @@ public partial class MainWindow
     /// <summary>Shift+E: one frame back. Starts reverse paused, or steps it when already reversing.</summary>
     private void PreviousFrame()
     {
+        Usage.Count("previous-frame");
         if (_rev is { } s)
         {
             s.Paused = true;
@@ -122,6 +123,7 @@ public partial class MainWindow
     /// <summary>Play in reverse, or back to forwards.</summary>
     private void ToggleReverse()
     {
+        Usage.Count("reverse");
         if (_rev != null) StopReverse(restore: true);
         else StartReverse(paused: false);
     }

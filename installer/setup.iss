@@ -17,8 +17,12 @@ OutputDir=..\out
 OutputBaseFilename=vlc-redesigned-{#Version}-win64-setup
 SetupIconFile=..\src\VlcRedesign\Assets\app.ico
 UninstallDisplayIcon={app}\VlcRedesign.exe
+#ifdef Quick
+Compression=zip/1
+#else
 Compression=lzma2/max
 SolidCompression=yes
+#endif
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -45,3 +49,11 @@ Type: files; Name: "{app}\libvlc\win-x64\plugins\plugins.dat"
 ; The slow part of a first start, done here while there is a progress window to look at.
 Filename: "{app}\VlcRedesign.exe"; Parameters: "--prepare"; StatusMsg: "Getting ready for the first start..."; Flags: runhidden
 Filename: "{app}\VlcRedesign.exe"; Description: "Open VLC Redesigned"; Flags: nowait postinstall skipifsilent
+; The app updating itself runs this installer with /SILENT /UPDATE=1 and expects to be opened again.
+Filename: "{app}\VlcRedesign.exe"; Flags: nowait; Check: Updating
+
+[Code]
+function Updating: Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;

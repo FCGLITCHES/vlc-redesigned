@@ -1,0 +1,112 @@
+name: Updates
+# Installs this version, offers it a made-up 9.9.9 from a local server, and checks that 9.9.9 is what runs afterwards.
+on:
+  pull_request:
+    paths: ['src/VlcRedesign/Services/Updater.cs', 'src/VlcRedesign/Services/Usage.cs', 'src/VlcRedesign/Program.cs', 'src/VlcRedesign/App.xaml.cs', 'src/VlcRedesign.Desktop/App.axaml.cs', 'installer/**', '.github/workflows/updates.yml', '.github/desktop/update*']
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "updates-${{ github.ref }}", cancel-in-progress: true }
+env: { DOTNET_NOLOGO: 1, DOTNET_CLI_TELEMETRY_OPTOUT: 1 }
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 9.0.x }
+      - name: Two versions
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress | Out-Null
+          foreach ($v in '1.2.0', '9.9.9') {
+            dotnet publish src/VlcRedesign -c Release -r win-x64 --self-contained -p:DebugType=none -p:Version=$v -o out/app -nologo
+            if ($LASTEXITCODE) { exit 1 }
+            Copy-Item LICENSE, THIRD-PARTY.md, LICENSES out/app -Recurse -Force
+            & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$v" /DQuick installer\setup.iss
+            if ($LASTEXITCODE) { exit 1 }
+            7z a -mx1 "out\vlc-redesigned-$v-win64.zip" .\out\app\* | Out-Null
+            New-Item -ItemType Directory "pk\$v" -Force | Out-Null
+            Move-Item "out\vlc-redesigned-$v-*" "pk\$v"
+          }
+      - name: Installed with the setup
+        shell: bash
+        run: |
+          ./pk/1.2.0/vlc-redesigned-1.2.0-win64-setup.exe //VERYSILENT //SUPPRESSMSGBOXES //NORESTART
+          bash .github/desktop/update.sh "$LOCALAPPDATA/Programs/VLC Redesigned/VlcRedesign.exe" pk/9.9.9 out/setup
+      - name: From the zip
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          mkdir "portable copy"; 7z x -y "-oportable copy" pk/1.2.0/vlc-redesigned-1.2.0-win64.zip > /dev/null; echo mine > "portable copy/my notes.txt"
+          bash .github/desktop/update.sh "portable copy/VlcRedesign.exe" pk/9.9.9 out/zip
+          [ "$(cat "portable copy/my notes.txt")" = mine ]; [ ! -e "portable copy/.update" ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: updates-windows, path: "out/setup\nout/zip\n!out/**/updates" }
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - name: Two versions
+        run: |
+          sudo apt-get update -q; sudo apt-get install -qy --no-install-recommends xvfb xauth openbox dbus-x11 xdg-user-dirs libgl1 pkexec polkitd
+          curl -fsSLo appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          curl -fsSLo runtime https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          printf '%s\n' "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool" "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime" | sha256sum -c
+          for v in 1.2.0 9.9.9; do
+            dotnet publish src/VlcRedesign.Desktop -c Release -r linux-x64 --self-contained -p:DebugType=none -p:Version=$v -o out/$v -nologo
+            bash installer/desktop/pack-linux.sh $v out/$v pk/$v appimagetool runtime
+          done
+          # No one is here to type a password.
+          echo 'polkit.addRule(function(a, s) { return polkit.Result.YES; });' | sudo tee /etc/polkit-1/rules.d/00-test.rules > /dev/null
+      - name: The .deb
+        run: |
+          sudo apt-get install -qy --no-install-recommends ./pk/1.2.0/*.deb
+          xvfb-run -a -s "-screen 0 1600x1000x24" bash .github/desktop/update.sh /usr/bin/vlc-redesigned pk/9.9.9 out/deb
+          dpkg-query -W vlc-redesigned | grep 9.9.9
+      - name: The AppImage
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir "my apps"; cp pk/1.2.0/*.AppImage "my apps/vlc.AppImage"; chmod +x "my apps/vlc.AppImage"
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a -s "-screen 0 1600x1000x24" bash .github/desktop/update.sh "$PWD/my apps/vlc.AppImage" pk/9.9.9 out/appimage
+          cmp "my apps/vlc.AppImage" pk/9.9.9/*.AppImage
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: updates-linux, path: "out/deb\nout/appimage\n!out/**/updates" }
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/cache@v4
+        id: ffmpeg
+        with: { path: out/ffmpeg, key: "ffmpeg-macos-${{ hashFiles('installer/desktop/build-ffmpeg-macos.sh') }}" }
+      - name: FFmpeg 7
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: for a in arm64 x86_64; do bash installer/desktop/build-ffmpeg-macos.sh $a out/ffmpeg/$a; done
+      - name: Two versions
+        run: |
+          for v in 1.2.0 9.9.9; do
+            dotnet publish src/VlcRedesign.Desktop -c Release -r osx-arm64 --self-contained -p:DebugType=none -p:Version=$v -o out/$v -nologo
+            bash installer/desktop/pack-macos.sh $v arm64 out/$v out/ffmpeg/arm64 pk/$v
+          done
+      - name: The app
+        run: |
+          mkdir -p mount "$HOME/Applications"; hdiutil attach pk/1.2.0/*.dmg -nobrowse -mountpoint mount -quiet
+          cp -R "mount/VLC Redesigned.app" "$HOME/Applications/"; hdiutil detach mount -quiet
+          # "open" starts the app without this shell's variables; the new version gets them from launchd.
+          for n in VLC_REDESIGN_SETTINGS_DIR=$PWD/out/app/settings VLC_REDESIGN_TRACE=$PWD/out/app VLC_REDESIGN_SCRIPT=$PWD/.github/desktop/update.txt VLC_REDESIGN_LIBVLCOPTS=--aout=adummy VLC_REDESIGN_UPDATES=http://127.0.0.1:8123/latest VLC_REDESIGN_SITE=http://127.0.0.1:8123; do launchctl setenv "${n%%=*}" "${n#*=}"; done
+          bash .github/desktop/update.sh "$HOME/Applications/VLC Redesigned.app/Contents/MacOS/VlcRedesign" pk/9.9.9 out/app
+          defaults read "$HOME/Applications/VLC Redesigned.app/Contents/Info.plist" CFBundleShortVersionString | grep 9.9.9
+          ls -A "$HOME/Applications"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: updates-macos, path: "out/app\n!out/**/updates" }

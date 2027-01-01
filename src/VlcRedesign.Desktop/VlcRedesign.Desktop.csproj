@@ -11,7 +11,7 @@
     <AssemblyName>VlcRedesign</AssemblyName>
     <RootNamespace>VlcRedesign</RootNamespace>
     <Product>VLC Media Player</Product>
-    <Version>1.1.1</Version>
+    <Version>1.2.0</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DefineConstants>$(DefineConstants);DESKTOP_PORT</DefineConstants>
     <ApplicationIcon>..\VlcRedesign\Assets\app.ico</ApplicationIcon>

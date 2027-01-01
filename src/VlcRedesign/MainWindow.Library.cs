@@ -284,6 +284,7 @@ public partial class MainWindow
 
     private void Navigate(LibLoc loc, bool record = true)
     {
+        if (record && _libMode != LibMode.Closed) Usage.Count("library." + loc.Kind);
         lock (FolderPeek) FolderPeek.Clear(); // folder counts / mosaics are read fresh for each page
         if (record && loc != _libLoc)
         {

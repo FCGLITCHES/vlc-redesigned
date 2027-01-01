@@ -381,7 +381,7 @@ public sealed class MessageDialog : ThemedDialog
 /// <summary>About: the logo, version chips and the credits, with links.</summary>
 public sealed class AboutDialog : ThemedDialog
 {
-    private AboutDialog(Window owner, string version, string libVlc) : base(owner, "About VLC", 520, "OK")
+    private AboutDialog(Window owner, string version, string libVlc) : base(owner, "About VLC", 560, "OK")
     {
         CancelVisible = false;
         var stack = new StackPanel();
@@ -402,6 +402,26 @@ public sealed class AboutDialog : ThemedDialog
         chips.Children.Add(Chip("LGPL-2.1", false));
         stack.Children.Add(chips);
 
+        var update = UpdateLine.Build(() => { _restart = true; Close(); });
+        update.Margin = new Thickness(0, 12, 0, 0);
+        stack.Children.Add(update);
+
+        var give = Kit.Clickable(new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Margin = new Thickness(12, 7, 16, 7), HorizontalAlignment = HorizontalAlignment.Left,
+            Children = { Kit.Icon("ui-favorite-active", 20), Kit.Text("  Donate", 14, Kit.Fg1, FontWeights.SemiBold) },
+        }, Links.Donate, 8);
+        var giving = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 0),
+            Children = { new Border { Background = Kit.Frozen("#232323"), CornerRadius = new CornerRadius(8), Child = give } },
+        };
+        var whom = Kit.Text("Goes to the maker of this app, not to VideoLAN.", 12.5, Kit.Fg3);
+        whom.VerticalAlignment = VerticalAlignment.Center;
+        whom.Margin = new Thickness(14, 0, 0, 0);
+        giving.Children.Add(whom);
+        stack.Children.Add(giving);
+
         var credits = new TextBlock
         {
             Margin = new Thickness(0, 20, 0, 0), FontFamily = Kit.Inter, FontSize = 13, Foreground = Kit.Fg3,
@@ -414,8 +434,11 @@ public sealed class AboutDialog : ThemedDialog
         credits.Inlines.Add(". ");
         credits.Inlines.Add(Link("Inter", "https://rsms.me/inter/"));
         credits.Inlines.Add(" typeface, SIL Open Font License. An unofficial project, not made or endorsed by VideoLAN. ");
-        credits.Inlines.Add(Link("Source code", UpdateCheck.Project));
-        credits.Inlines.Add(".");
+        credits.Inlines.Add(Link("Website", Updater.Website + "?ref=app-" + Usage.Platform));
+        credits.Inlines.Add(" · ");
+        credits.Inlines.Add(Link("Source code", Updater.Project));
+        credits.Inlines.Add(" · ");
+        credits.Inlines.Add(Link("Privacy", Usage.PrivacyPage));
         stack.Children.Add(credits);
         Body = stack;
     }
@@ -427,7 +450,7 @@ public sealed class AboutDialog : ThemedDialog
         Child = Kit.Text(text, 12.5, accent ? Kit.Accent : Kit.Fg1, accent ? FontWeights.SemiBold : FontWeights.Normal),
     };
 
-    private static System.Windows.Documents.Hyperlink Link(string text, string url)
+    internal static System.Windows.Documents.Hyperlink Link(string text, string url)
     {
         var link = new System.Windows.Documents.Hyperlink(new Run(text))
         {
@@ -441,5 +464,37 @@ public sealed class AboutDialog : ThemedDialog
         return link;
     }
 
-    public static void Show(Window owner, string version, string libVlc) => new AboutDialog(owner, version, libVlc).ShowDialog();
+    private bool _restart;
+
+    /// <summary>True when the user pressed "Restart to update" there.</summary>
+    public static bool Show(Window owner, string version, string libVlc)
+    {
+        var about = new AboutDialog(owner, version, libVlc);
+        about.ShowDialog();
+        return about._restart;
+    }
+}
+
+/// <summary>Asked once: may the app share anonymous usage and errors?</summary>
+public sealed class UsageDialog : ThemedDialog
+{
+    private UsageDialog(Window owner) : base(owner, "One question", 520, "Share")
+    {
+        CancelLabel = "Don't share";
+        var s = new StackPanel();
+        s.Children.Add(Heading("Help decide what gets fixed first?"));
+        var text = Note("The app can share which parts of it you use and where errors happen. It's anonymous, and never includes the names of your files, what you watch, links or searches.", 12);
+        text.TextWrapping = TextWrapping.Wrap;
+        text.LineHeight = 21;
+        s.Children.Add(text);
+        var more = new TextBlock { Margin = new Thickness(0, 14, 0, 0), FontFamily = Kit.Inter, FontSize = 13, Foreground = Kit.Fg3, TextWrapping = TextWrapping.Wrap };
+        more.Inlines.Add("You can change this under Settings → Privacy. ");
+        more.Inlines.Add(AboutDialog.Link("What is shared", Usage.PrivacyPage));
+        s.Children.Add(more);
+        Body = s;
+    }
+
+    protected override bool CanLightDismiss => false;
+
+    public static bool Ask(Window owner) => new UsageDialog(owner).ShowDialog() == true;
 }

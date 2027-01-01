@@ -13,6 +13,9 @@ public partial class App : Application
     /// <summary>Set to open the app again once this one has closed: the file to play, or "" for none.</summary>
     internal static string? ReopenWith;
 
+    /// <summary>Set with <see cref="ReopenWith"/> to put the new version in place before opening again.</summary>
+    internal static bool UpdateOnExit;
+
     public App() => Services.Diagnostics.Mark("App constructed");
 
     protected override void OnStartup(StartupEventArgs e)
@@ -72,6 +75,8 @@ public partial class App : Application
         _pipeCts?.Cancel();
         Program.InstanceMutex?.Dispose();
         base.OnExit(e);
+        Services.Usage.Finish();
+        if (UpdateOnExit && Services.Updater.Launch()) return;
         if (ReopenWith == null || Environment.ProcessPath is not { } exe) return;
         var start = new System.Diagnostics.ProcessStartInfo(exe);
         if (ReopenWith.Length > 0) start.ArgumentList.Add(ReopenWith);

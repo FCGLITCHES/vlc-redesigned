@@ -7,7 +7,7 @@ using VlcRedesign.Services;
 
 namespace VlcRedesign;
 
-/// <summary>Shown once, on the very first start: the look, the media folders and what may go online (all off until chosen).</summary>
+/// <summary>Shown once, on the very first start: the look, the media folders and what may go online.</summary>
 public sealed class WelcomeDialog : ThemedDialog
 {
     private static readonly string[] Themes = ["Dark", "Light", SystemFeatures.SystemTheme];
@@ -66,7 +66,8 @@ public sealed class WelcomeDialog : ThemedDialog
 
         s.Children.Add(Heading("Going online", 30));
         s.Children.Add(Switch("Find subtitles online when a video has none", "Asks OpenSubtitles, by the file's fingerprint or title", "subtitles.online"));
-        s.Children.Add(Switch("Tell me when there is a new version", "Asks GitHub once a day; nothing installs by itself", "general.updates"));
+        g.Set("general.updates", true);
+        s.Children.Add(Switch("Update automatically", "Asks GitHub once a day and downloads the new version; you choose when to restart", "general.updates"));
         Body = s;
 
         FrameworkElement Switch(string title, string note, string key)

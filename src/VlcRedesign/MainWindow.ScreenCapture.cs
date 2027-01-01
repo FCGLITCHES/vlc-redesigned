@@ -117,6 +117,7 @@ public partial class MainWindow
 
     private void ToggleScreenRecord()
     {
+        Usage.Count("screen-recording");
         if (_screenRec != null || _screenRecStarting) _ = StopScreenRecording();
         else _ = StartScreenRecording(null);
     }
@@ -412,6 +413,7 @@ public partial class MainWindow
 
     private void OpenCaptureDevice(int mode)
     {
+        Usage.Count("capture-device");
         var folder = CaptureFolder(G.Get("recording.folder"), Environment.SpecialFolder.MyVideos);
         int playerScreen = ScreensFor(PlayerScreen)[0].Number;
         if (CaptureDialog.Ask(this, G, mode, ScreensFor(G.Get("capture.screen")), playerScreen, folder, _screenRec != null) is not { } capture) return;

@@ -52,6 +52,7 @@ public partial class MainWindow
     /// <summary>First press: the start. Second: the end, and the part repeats. Third: off.</summary>
     private void ToggleAbLoop()
     {
+        Usage.Count("ab-loop");
         if (_player.Current == null || _length <= 0) return;
         if (!_player.IsSeekable) { ShowOsd("This media can't be looped"); return; }
         if (_loopStart is not { } a) { _loopStart = _time; ShowOsd($"Loop starts at {FormatTime(_time, _length)} · press again at the end"); }
@@ -284,6 +285,7 @@ public partial class MainWindow
     private async void FindSubtitles(string? title = null, bool quiet = false)
     {
         if (_player.Current is not { } item) return;
+        Usage.Count(quiet ? "online-subtitles.automatic" : "online-subtitles");
         _onlineStop?.Cancel();
         var stop = (_onlineStop = new CancellationTokenSource()).Token;
         _online = [];
@@ -365,6 +367,7 @@ public partial class MainWindow
 
     private void ShowCastMenu(UIElement target, PlacementMode placement)
     {
+        Usage.Count("cast");
         bool looking = _player.StartDiscovery();
         Kit.ToggleMenu(target, () =>
         {
