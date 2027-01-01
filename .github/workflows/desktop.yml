@@ -50,6 +50,9 @@ jobs:
           squares=$(for k in $(seq 0 11); do echo -n ",drawbox=x=$((576 + k * 64)):y=508:w=64:h=64:t=fill:color=black,drawbox=x=$((576 + k * 64)):y=508:w=64:h=64:t=fill:color=white:enable='gte(mod(n,$((2 << k))),$((1 << k)))'"; done)
           ffmpeg -v error -f lavfi -i "testsrc2=s=1920x1080:r=60:d=45$squares" -c:v libx264 -preset veryfast -pix_fmt yuv420p out/distro-media/film60.mp4
           sed 's/avc1/zzz1/g' out/distro-media/film.mp4 > out/distro-media/bad.mp4
+      - name: Colour conversion without AVX2
+        # As on an older PC; the Mac job runs the same on an Apple processor.
+        run: DOTNET_EnableAVX2=0 dotnet run -c Release --project .github/desktop/convert
       - name: Publish
         run: |
           echo "V=$(grep -oPm1 '(?<=<Version>)[^<]+' src/VlcRedesign.Desktop/VlcRedesign.Desktop.csproj)" >> "$GITHUB_ENV"
@@ -149,6 +152,8 @@ jobs:
       - name: FFmpeg 7
         if: steps.ffmpeg.outputs.cache-hit != 'true'
         run: for a in arm64 x86_64; do bash installer/desktop/build-ffmpeg-macos.sh $a out/ffmpeg/$a; done
+      - name: Colour conversion on this processor
+        run: dotnet run -c Release --project .github/desktop/convert
       - name: Publish and pack
         run: |
           V=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/VlcRedesign.Desktop/VlcRedesign.Desktop.csproj | head -1)

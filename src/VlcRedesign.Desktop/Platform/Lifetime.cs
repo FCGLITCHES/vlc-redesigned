@@ -196,6 +196,10 @@ namespace VlcRedesign.Services
         public static readonly string HardwareDecoder = OperatingSystem.IsLinux() ? "none" : "any";
         public static readonly string[] HardwareChoices = OperatingSystem.IsLinux() ? ["Automatic", "VA-API", "VDPAU", "Off"] : ["Automatic", "Off"];
         public static string? HardwareChoice(string choice) => choice switch { "VA-API" => "vaapi", "VDPAU" => "vdpau_avcodec", _ => null };
+
+        // macOS: VideoToolbox is a decoder of its own in libVLC, which comes first and never looks at avcodec-hw. "Off", and the
+        // films that are decoded without it so that their subtitles can be drawn in, need FFmpeg's decoder asked for by name.
+        public static readonly string? SoftwareDecoding = OperatingSystem.IsMacOS() ? ":codec=avcodec,any" : null;
     }
 
     /// <summary>Another app's sound is not known here (see <see cref="SystemFeatures.OtherAudio"/>).</summary>

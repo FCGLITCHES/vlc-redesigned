@@ -45,4 +45,6 @@ internal static class SystemFeatures
     public const string HardwareDecoder = "d3d11va";
     public static readonly string[] HardwareChoices = ["Automatic", "Direct3D 11", "DXVA2", "Off"];
     public static string? HardwareChoice(string choice) => null;
+    /// <summary>What else libVLC must be told to decode without the graphics card.</summary>
+    public const string? SoftwareDecoding = null;
 }

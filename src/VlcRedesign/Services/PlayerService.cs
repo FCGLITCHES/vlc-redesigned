@@ -938,6 +938,7 @@ public sealed partial class PlayerService : IDisposable
         if (software) media.AddOption(":avcodec-hw=none");
         else if (chosen == null) media.AddOption(":avcodec-hw=" + SystemFeatures.HardwareDecoder);
         _hardwareActive = !software && chosen != ":avcodec-hw=none";
+        if (!_hardwareActive && SystemFeatures.SoftwareDecoding is { } plain) media.AddOption(plain);
         // libVLC's hurry-up (skip and withhold pictures once the decoder runs late) never recovered 4K60 hardware decoding
         // after a 600 ms stall: 13-14 pictures a second for as long as it played. Without it the late pictures are
         // dropped by the video output and playback is back to 60 within a second. Kept for software decoding, where
