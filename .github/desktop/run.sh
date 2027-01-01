@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the player with a test script in a fresh settings folder and keeps what it wrote: trace.log, shot-NAME.png (the
-# window as the player draws it) and, on Linux, screen-NAME.png (the whole virtual screen at that moment).
+# window as the player draws it) and screen-NAME.png (the whole screen at that moment).
 #   run.sh APP_FOLDER SCRIPT OUT_FOLDER [media file...]
 set -u
 # No screen: start this script again inside a virtual one (xvfb-run is a sh script, which drops exported bash functions).
@@ -15,17 +15,19 @@ export VLC_REDESIGN_SETTINGS_DIR="$out/settings" VLC_REDESIGN_TRACE="$out" VLC_R
 export APP="$app" OUT="$out"
 [ -x "$app" ] || chmod +x "$app"
 
+photo() { # the whole screen, where there is a program for it
+  if [ "$(uname)" = Darwin ]; then screencapture -x "$1" || touch "$1"
+  elif command -v import >/dev/null; then import -window root "$1"; fi
+}
 play() {
   local limit=${LIMIT:-120}
   "$APP" "$@" >"$OUT/output.txt" 2>&1 & local pid=$! waited=0
   while kill -0 $pid 2>/dev/null; do
     sleep 0.25; waited=$((waited + 1))
-    if command -v import >/dev/null && [ "$(uname)" = Linux ]; then
-      for s in "$OUT"/shot-*.png; do
-        local n; n=$(basename "$s"); n=${n#shot-}
-        [ -e "$s" ] && [ ! -e "$OUT/screen-$n" ] && import -window root "$OUT/screen-$n"
-      done
-    fi
+    for s in "$OUT"/shot-*.png; do
+      local n; n=$(basename "$s"); n=${n#shot-}
+      [ -e "$s" ] && [ ! -e "$OUT/screen-$n" ] && photo "$OUT/screen-$n"
+    done
     if [ $waited -gt $((limit * 4)) ]; then echo "still running after $limit s: stopped"; kill -9 $pid; wait $pid 2>/dev/null; return 124; fi
   done
   wait $pid
