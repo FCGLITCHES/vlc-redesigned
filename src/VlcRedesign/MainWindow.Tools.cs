@@ -88,7 +88,7 @@ public partial class MainWindow
         if (source == null) { ShowOsd("Nothing to record"); return; }
 
         var folder = _settings.General.Get("recording.folder");
-        if (string.IsNullOrWhiteSpace(folder)) folder = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+        if (string.IsNullOrWhiteSpace(folder)) folder = SystemFeatures.Folder(Environment.SpecialFolder.MyVideos);
         try { Directory.CreateDirectory(folder); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {

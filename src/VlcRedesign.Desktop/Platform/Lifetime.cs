@@ -144,6 +144,10 @@ namespace VlcRedesign.Services
         public static FontFamily Inter() => new("avares://VlcRedesign/Assets/Fonts#Inter");
         public const string SystemFont = "$Default";
 
+        /// <summary>The user's own Videos, Music or Pictures folder, to save in. A Linux desktop may not have one: the home folder then.</summary>
+        public static string Folder(Environment.SpecialFolder folder) => Environment.GetFolderPath(folder) is { Length: > 0 } path ? path
+            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
         /// <summary>Opens the file manager with this file selected.</summary>
         public static void Reveal(string file)
         {

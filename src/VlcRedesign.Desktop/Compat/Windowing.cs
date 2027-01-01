@@ -154,6 +154,7 @@ namespace System.Windows
 
         public bool? ShowDialog()
         {
+            System.Windows.Controls.ContextMenu.CloseAll();
             _answer = null;
             _modal = new DispatcherFrame();
             var owner = Owner is { IsVisible: true } o ? o : VlcRedesign.Platform.Lifetime.Main;

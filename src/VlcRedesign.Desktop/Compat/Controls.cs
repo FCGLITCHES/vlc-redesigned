@@ -164,9 +164,14 @@ namespace System.Windows.Controls
             WindowManagerAddShadowHint = false;
             Focusable = true;
             FocusAdorner = null;
-            Opened += (_, _) => _live = true;
-            Closed += (_, _) => { _live = false; SetCurrentValue(IsOpenProperty, false); };
+            Opened += (_, _) => { _live = true; Shown.Add(this); };
+            Closed += (_, _) => { _live = false; Shown.Remove(this); SetCurrentValue(IsOpenProperty, false); };
         }
+
+        private static readonly List<ContextMenu> Shown = [];
+
+        /// <summary>A menu item runs before its menu closes here. One that waits for a dialog would leave the menu standing behind it.</summary>
+        internal static void CloseAll() { foreach (var menu in Shown.ToArray()) menu.Close(); }
 
         public new bool IsOpen { get => GetValue(IsOpenProperty); set => SetValue(IsOpenProperty, value); }
         public bool StaysOpen { get => false; set { } }

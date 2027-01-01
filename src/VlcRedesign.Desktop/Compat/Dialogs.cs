@@ -27,6 +27,7 @@ namespace Microsoft.Win32
         public bool? ShowDialog(TopLevel? owner = null)
         {
             var top = owner ?? Lifetime.Main;
+            System.Windows.Controls.ContextMenu.CloseAll();
             return top != null && Wait.For(Ask(top.StorageProvider));
         }
 

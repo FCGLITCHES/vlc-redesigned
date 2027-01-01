@@ -14,6 +14,10 @@ projects linked here.
 | [FFmpeg 7.0](https://ffmpeg.org/) through [Sdcb.FFmpeg](https://github.com/sdcb/Sdcb.FFmpeg) | Reverse playback, previews, tags | GPL-3.0 (this build) |
 | [SharpVectors](https://github.com/ElinamLLC/SharpVectors) | Drawing the SVG icons | BSD-3-Clause |
 | [.NET 9](https://github.com/dotnet/runtime) and WPF | The Windows app | MIT |
+| [.NET 10](https://github.com/dotnet/runtime) | The Linux and macOS app | MIT |
+| [Avalonia 12](https://github.com/AvaloniaUI/Avalonia), with [SkiaSharp](https://github.com/mono/SkiaSharp), HarfBuzzSharp and [Tmds.DBus](https://github.com/tmds/Tmds.DBus) | The interface and media keys of the Linux and macOS app | MIT |
+| [VLC 3.0.24 for macOS](https://www.videolan.org/vlc/download-macosx.html) | libVLC and its plugins, taken from the official download | GPL-2.0-or-later |
+| [FFmpeg 7.1](https://ffmpeg.org/), built by [BtbN](https://github.com/BtbN/FFmpeg-Builds) for Linux and by `installer/desktop/build-ffmpeg-macos.sh` for macOS | Reverse playback, previews, waveform | LGPL-2.1-or-later (Linux: with LGPL-3.0 parts) |
 | [AndroidX Media3](https://github.com/androidx/media) and Jetpack Compose | The Android app | Apache-2.0 |
 | [Inter](https://rsms.me/inter/) | Typeface | [SIL OFL 1.1](LICENSES/Inter-OFL.txt) |
 

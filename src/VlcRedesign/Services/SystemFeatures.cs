@@ -32,6 +32,9 @@ internal static class SystemFeatures
     public static FontFamily Inter() => new(new Uri("pack://application:,,,/"), "./Assets/Fonts/#Inter");
     public const string SystemFont = "Segoe UI";
 
+    /// <summary>The user's own Videos, Music or Pictures folder, to save in.</summary>
+    public static string Folder(Environment.SpecialFolder folder) => Environment.GetFolderPath(folder);
+
     /// <summary>Opens the file manager with this file selected.</summary>
     public static void Reveal(string file) => System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{file}\"");
 

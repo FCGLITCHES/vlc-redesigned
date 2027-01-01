@@ -693,7 +693,7 @@ public partial class MainWindow : Window
     {
         var folder = Environment.GetEnvironmentVariable("VLC_REDESIGN_SETTINGS_DIR") != null
             && Environment.GetEnvironmentVariable("VLC_REDESIGN_TRACE") is { Length: > 0 } trace
-            ? Path.Combine(trace, "snapshots") : Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+            ? Path.Combine(trace, "snapshots") : SystemFeatures.Folder(Environment.SpecialFolder.MyPictures);
         if (_player.NativeOutput && !Reversing && !Restoring)
         {
             // The GPU route has no frame in the app: libVLC saves the picture it is showing, at the video's own size.
