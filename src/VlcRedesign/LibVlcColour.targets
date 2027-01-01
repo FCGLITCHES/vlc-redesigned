@@ -1,5 +1,5 @@
 <Project>
-  <!-- Two corrections to the Direct3D 11 output of libVLC 3, made in the copy that ships. Measured 2027-01-01 with a chart of
+  <!-- Three corrections to the Direct3D 11 output of libVLC 3, made in the copy that ships. Measured 2027-01-01 with a chart of
        24 known HDR10 colours (mean dE ITP).
 
        1. BT.2020 video (HDR, UHD) becomes RGB with two wrong numbers in the row for green: -0.127007 and -0.440988 where
@@ -10,6 +10,9 @@
           all three, from the strongest, unchanged up to 45 % of white (203 nits) and then rolled off up to 1100 nits. About
           what FrameConverter.Dovi.cs does for Dolby Vision. 58.0 before, 40.9 after; most of what is left is light an SDR
           screen doesn't have.
+
+       3. Video it can't draw itself (see src/libvlc-deepcolour) reaches it as RGB, which is full range, but when the file
+          says limited range it stretched that once more: black lower and white higher than they are. It leaves RGB alone now.
 
        Everything must be there exactly once, so an update of libVLC that changes the file stops the build here. -->
   <UsingTask TaskName="PatchD3D11Output" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
@@ -51,6 +54,7 @@ rgb = hable(rgb * LuminanceScale) / HABLE_DIV;
 return rgb"),
                 text("return hable(rgb * LuminanceScale)"),
             },
+            new[] { text("return clamp((rgb + %f) * %f, 0, 1)"), text("return rgb /* %f %f */") },
         };
         for (int n = 0; n < changes.Length; n++)
         {
@@ -86,4 +90,9 @@ return rgb"),
       <Content Include="$(MSBuildProjectDirectory)\$(IntermediateOutputPath)%(_D3D11Output.Link)" Link="%(_D3D11Output.Link)" CopyToOutputDirectory="Always" />
     </ItemGroup>
   </Target>
+
+  <!-- Our own converter for 10 and 12-bit 4:2:2 and 4:4:4 (camera .mov files, ProRes): source and build script are next to it. -->
+  <ItemGroup Condition="'$(VlcWindowsX64Enabled)' != 'false'">
+    <Content Include="$(MSBuildThisFileDirectory)..\libvlc-deepcolour\libdeepcolour_plugin.dll" Link="libvlc\win-x64\plugins\video_chroma\libdeepcolour_plugin.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
