@@ -179,12 +179,15 @@ jobs:
         run: |
           brew install -q ffmpeg >/dev/null 2>&1; tar xf out/distro-media.tar -C out; m="$PWD/out/distro-media"; bad=0
           sed "s#^open #&$m/#" .github/desktop/distro.txt > out/real.txt
-          for a in real "real-intel"; do
-            [ $a = real ] && app="out/VLC Redesigned.app" || app="out/intel/VLC Redesigned.app"
-            rm -f out/shots/$a/shot-*; (sleep 3; bash .github/desktop/seen.sh "$PWD/out/shots/$a" film fullscreen > out/$a.txt 2>&1) &
+          # real-software: without the Mac's video decoder, which this virtual Mac only imitates.
+          echo '{ "Volume": 80, "Recent": [], "General": { "Values": { "performance.hw": "Off" } } }' > out/software.json
+          for a in real real-software real-intel; do
+            [ $a = real-intel ] && app="out/intel/VLC Redesigned.app" || app="out/VLC Redesigned.app"
+            [ $a = real ] && export SETTINGS= || export SETTINGS="$PWD/out/software.json"
+            rm -f out/shots/$a/shot-*; (sleep 3; bash .github/desktop/seen.sh "$PWD/out/shots/$a" film fullscreen > out/seen-$a.txt 2>&1) &
             REAL=1 LIMIT=150 bash .github/desktop/run.sh "$app/Contents/MacOS" out/real.txt out/shots/$a "$m/film.mp4" || bad=1
-            wait; cat out/$a.txt
-            [ "$(awk '/: seen/ && $3 >= 20' out/$a.txt | wc -l)" -eq 2 ] || { echo "$a: the film does not move as it should on the screen"; bad=1; }
+            wait; cat out/seen-$a.txt
+            [ "$(awk '/: seen/ && $3 >= 20' out/seen-$a.txt | wc -l)" -eq 2 ] || { echo "$a: the film does not move as it should on the screen"; bad=1; }
           done
           exit $bad
       - uses: actions/upload-artifact@v4

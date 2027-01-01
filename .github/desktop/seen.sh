@@ -3,7 +3,7 @@
 #   seen.sh SHOTS_FOLDER NAME...     after each shot-NAME.png appears there; with FFMPEG=program to record with
 out=$1; shift
 for name in "$@"; do
-  for _ in $(seq 240); do [ -e "$out/shot-$name.png" ] && break; sleep 0.25; done
+  for _ in $(seq 480); do [ -e "$out/shot-$name.png" ] && break; sleep 0.25; done
   sleep 0.5
   if [ "$(uname)" = Darwin ]; then
     # The whole screen, of which the window fills the middle.
