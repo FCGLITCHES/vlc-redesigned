@@ -77,13 +77,11 @@ public partial class MainWindow
             }
             case "press":
             {
-                // press CTRL+SHIFT+S, press SPACE: on the window (or popup) that has the keyboard.
-                var parts = arg.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                var mods = KeyModifiers.None;
-                foreach (var m in parts[..^1]) mods |= m.ToUpperInvariant() switch { "CTRL" => KeyModifiers.Control, "SHIFT" => KeyModifiers.Shift, "ALT" => KeyModifiers.Alt, _ => KeyModifiers.Meta };
-                TestInput.Key(KeyTarget(), Enum.Parse<Key>(parts[^1], true), mods);
+                // press Ctrl+Shift+S, press Space: on the window (or popup) that has the keyboard.
+                var (mods, key) = ParseGesture(arg);
+                TestInput.Key(KeyTarget(), key, mods);
                 await Task.Delay(60);
-                Diagnostics.Note($"press {arg}: focus={Keyboard.FocusedElement?.GetType().Name ?? "none"} {OpenUiCounts()}");
+                Diagnostics.Note($"press {arg}: focus={Keyboard.FocusedElement?.GetType().Name ?? "none"} window={FocusManager?.GetFocusedElement()} popup={TestInput.Popups().FirstOrDefault()?.FocusManager?.GetFocusedElement()} {OpenUiCounts()}");
                 return true;
             }
             case "type":
@@ -170,9 +168,16 @@ public partial class MainWindow
             foreach (var top in Surfaces().Reverse().OrderBy(t => t == window ? 0 : 1))
             {
                 if (top == this && window != this) continue;
+                var at = Avalonia.VisualExtensions.PointToScreen(top, default);
+                if (top is PopupRoot popup && popup.GetVisualChildren().FirstOrDefault() is { } child)
+                {
+                    // A box shadow in a picture of another scale upsets what is drawn after it; a brush does not have that.
+                    using (dc.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(at.X - origin.X, at.Y - origin.Y)))
+                        dc.DrawRectangle(new VisualBrush(child) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(popup.ClientSize));
+                    continue;
+                }
                 using var picture = new RenderTargetBitmap(PixelSize.FromSize(top.ClientSize, scale), new Vector(96 * scale, 96 * scale));
                 picture.Render(top);
-                var at = Avalonia.VisualExtensions.PointToScreen(top, default);
                 dc.DrawImage(picture, new Rect(0, 0, picture.PixelSize.Width, picture.PixelSize.Height), new Rect(at.X - origin.X, at.Y - origin.Y, picture.PixelSize.Width, picture.PixelSize.Height));
             }
         }
@@ -214,7 +219,8 @@ internal static class TestInput
     {
         var impl = Impl(t);
         var input = impl.GetType().GetInterfaces().First(i => i.Name == "ITopLevelImpl").GetProperty("Input")!;
-        ((Delegate?)input.GetValue(impl))?.DynamicInvoke(args);
+        // Queued, as the system's input is: a drag or a dialog it starts runs a loop of its own, and the script goes on in it.
+        Dispatcher.UIThread.Post(() => ((Delegate?)input.GetValue(impl))?.DynamicInvoke(args), DispatcherPriority.Input);
     }
 
     private static object Flags(string type, string names) => Enum.Parse(T(type), names.Length == 0 ? "None" : names);

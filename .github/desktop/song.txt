@@ -1,0 +1,15 @@
+# A song is given on the command line.
+waitplaying 20000
+wait 3000
+visstate
+shot halo
+wait 800
+visualizer 2
+wait 1200
+shot horizon
+wait 800
+panel playlist
+wait 800
+shot queue
+wait 800
+quit

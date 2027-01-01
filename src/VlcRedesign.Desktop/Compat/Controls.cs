@@ -162,6 +162,8 @@ namespace System.Windows.Controls
         public ContextMenu()
         {
             WindowManagerAddShadowHint = false;
+            Focusable = true;
+            FocusAdorner = null;
             Opened += (_, _) => _live = true;
             Closed += (_, _) => { _live = false; SetCurrentValue(IsOpenProperty, false); };
         }
@@ -254,7 +256,10 @@ namespace System.Windows.Documents
             _text = new TextBlock { Text = run.Text, TextDecorations = Avalonia.Media.TextDecorations.Underline };
             _text.PointerReleased += (_, e) => { e.Handled = true; Click?.Invoke(this, new RoutedEventArgs()); };
             Child = _text;
-            BaselineAlignment = BaselineAlignment.TextBottom;
+            // On the line's own baseline: Inter's letters stand 0.97 of their size below the top of the line.
+            void Stand() => _text.SetValue(TextBlock.BaselineOffsetProperty, _text.FontSize * 0.96875);
+            _text.PropertyChanged += (_, e) => { if (e.Property == TextBlock.FontSizeProperty) Stand(); };
+            Stand();
         }
         public event RoutedEventHandler? Click;
         public new IBrush? Foreground { get => _text.Foreground; set => _text.Foreground = value; }

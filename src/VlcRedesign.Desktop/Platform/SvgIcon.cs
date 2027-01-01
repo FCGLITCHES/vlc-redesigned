@@ -52,8 +52,9 @@ public sealed partial class SvgIcon : Image
             if (Tone.Light) Tone.Apply(drawing);
             UseAccent(drawing);
         }
-        // Pinned to the 24x24 frame, so the glyph's place inside it is kept.
-        var frame = new Rect(0, 0, 24, 24);
+        // Pinned to the file's own frame, so the glyph's place inside it is kept.
+        var box = svg.Attribute("viewBox")?.Value.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries).Select(n => double.Parse(n, CultureInfo.InvariantCulture)).ToArray();
+        var frame = box is { Length: 4 } ? new Rect(box[0], box[1], box[2], box[3]) : new Rect(0, 0, 24, 24);
         var pinned = new DrawingGroup { ClipGeometry = new RectangleGeometry(frame) };
         pinned.Children.Add(new GeometryDrawing { Brush = Brushes.Transparent, Geometry = new RectangleGeometry(frame) });
         pinned.Children.Add(drawing);

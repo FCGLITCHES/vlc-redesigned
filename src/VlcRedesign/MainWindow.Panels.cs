@@ -757,7 +757,8 @@ public partial class MainWindow
     private FrameworkElement VideoSettings()
     {
         var v = _settings.Video;
-        var a = new Sheet(HeaderHeight, 721.7);
+        double up = SystemFeatures.NativeVideo ? 0 : 68;   // without the HDR row the rest moves up
+        var a = new Sheet(HeaderHeight, 721.7 - up);
         a.Title("Defaults", 80);
         a.Text("Flip", 124.5);
         var flip = Kit.Segmented(["None", "Horizontal", "Vertical"], v.Flip, i => { v.Flip = i; ApplyVideoView(); });
@@ -771,15 +772,15 @@ public partial class MainWindow
         System.Windows.Automation.AutomationProperties.SetName(rotate, "Rotate");
         a.Put(rotate, 160, 222.6);
         DropRow(a, "Zoom", 285.9, ZoomNames, v.Zoom, i => { v.Zoom = i; ApplyVideoView(); });
-        if (SystemFeatures.NativeVideo) DropRow(a, "HDR", 353.9, HdrNames, Math.Clamp(v.HdrOutput, 0, HdrNames.Length - 1), SetHdr);
-        DropRow(a, "Resolution", 421.8, ResolutionNames, v.Resolution, i => { v.Resolution = i; ScheduleReload(); });
-        DropRow(a, "Aspect Ratio", 489.8, RatioNames, v.Aspect, i => { v.Aspect = i; ApplyVideoView(); });
-        DropRow(a, "Crop", 557.8, RatioNames, v.Crop, i => { v.Crop = i; ApplyVideoView(); });
-        a.Title("Filters", 654);
-        a.Text("Essential", 693);
+        if (up == 0) DropRow(a, "HDR", 353.9, HdrNames, Math.Clamp(v.HdrOutput, 0, HdrNames.Length - 1), SetHdr);
+        DropRow(a, "Resolution", 421.8 - up, ResolutionNames, v.Resolution, i => { v.Resolution = i; ScheduleReload(); });
+        DropRow(a, "Aspect Ratio", 489.8 - up, RatioNames, v.Aspect, i => { v.Aspect = i; ApplyVideoView(); });
+        DropRow(a, "Crop", 557.8 - up, RatioNames, v.Crop, i => { v.Crop = i; ApplyVideoView(); });
+        a.Title("Filters", 654 - up);
+        a.Text("Essential", 693 - up);
         var reset = Kit.Clickable(Kit.Text("Reset filters", 13, Kit.Fg2), ResetFilters, 4, Kit.RowHover);
         reset.Padding = new Thickness(6, 2, 6, 2);
-        a.Put(reset, 270, 681);
+        a.Put(reset, 270, 681 - up);
 
         var expander = Expander(_videoExpanded, () => { _videoExpanded = !_videoExpanded; Rebuild(); }, () =>
         {

@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Runs the player with a test script in a fresh settings folder and keeps what it wrote: trace.log, shot-NAME.png (the
+# window as the player draws it) and, on Linux, screen-NAME.png (the whole virtual screen at that moment).
+#   run.sh APP_FOLDER SCRIPT OUT_FOLDER [media file...]
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+app=$(cd "$1" && pwd)/VlcRedesign; script=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
+rm -rf "$3"; mkdir -p "$3/settings"; out=$(cd "$3" && pwd); shift 3
+cp "$here/settings.json" "$out/settings/settings.json"
+export VLC_REDESIGN_SETTINGS_DIR="$out/settings" VLC_REDESIGN_TRACE="$out" VLC_REDESIGN_SCRIPT="$script" VLC_REDESIGN_LIBVLCOPTS="--aout=adummy"
+export APP="$app" OUT="$out"
+chmod +x "$app"
+
+play() {
+  local limit=${LIMIT:-120}
+  "$APP" "$@" >"$OUT/output.txt" 2>&1 & local pid=$! waited=0
+  while kill -0 $pid 2>/dev/null; do
+    sleep 0.25; waited=$((waited + 1))
+    if command -v import >/dev/null && [ "$(uname)" = Linux ]; then
+      for s in "$OUT"/shot-*.png; do
+        local n; n=$(basename "$s"); n=${n#shot-}
+        [ -e "$s" ] && [ ! -e "$OUT/screen-$n" ] && import -window root "$OUT/screen-$n"
+      done
+    fi
+    if [ $waited -gt $((limit * 4)) ]; then echo "still running after $limit s: stopped"; kill -9 $pid; wait $pid 2>/dev/null; return 124; fi
+  done
+  wait $pid
+}
+desktop() {
+  command -v openbox >/dev/null && { openbox >/dev/null 2>&1 & }
+  command -v picom >/dev/null && { picom --backend xrender >/dev/null 2>&1 & }
+  sleep 1; play "$@"; local code=$?
+  kill $(jobs -p) 2>/dev/null
+  return $code
+}
+export -f play desktop
+if [ "$(uname)" = Linux ] && [ -z "${DISPLAY:-}" ]; then
+  xvfb-run -a -s "-screen 0 1600x1000x24" bash -c 'desktop "$@"' run "$@"; code=$?
+else
+  play "$@"; code=$?
+fi
+echo "== $(basename "$script") exit $code"
+head -n 40 "$out/output.txt"
+grep -E '^# [0-9.]+ ' "$out/trace.log" | grep -v ' MARK ' | tail -n 60
+[ $code -eq 0 ] || exit $code
+if grep -qE 'script failed|NOT FOUND|waitplaying timed out' "$out/trace.log"; then echo "the script did not run through"; exit 1; fi
+grep -q 'script done' "$out/trace.log" || { echo "the script never ran"; exit 1; }
