@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0 (Android)
+
+**New**
+
+- **Android TV.** The same app and APK, with the menu on the left, larger text and a clear outline around what is selected. Tested on the Android 16 emulator, not on a real television.
+- **Remote control.** OK plays and pauses, left and right jump, holding them seeks, and up and down reach the buttons. Hold OK on a video or song for its menu. Play, pause, fast forward, rewind, next and previous keys work.
+- **Game controllers**, on TV and connected to a phone. The stick or D-pad moves, A selects and B goes back. In the player, L1 and R1 change the file, L2 and R2 rewind and fast forward, X opens subtitles, Y the side panel, Start pauses and the right stick sets the volume. Tested with simulated input, not with a real controller.
+- Touch-only settings are hidden on TV: swipes, double-tap, screen lock and rotation.
+
+**Fixed**
+
+- Videos that start with a black picture get a thumbnail from later in the film.
+- Widescreen films show their real resolution: 1080p instead of 720p.
+- The time left on Home stays readable over a bright picture.
+- After you turn down access to your media once, **Allow** asks again instead of opening the system settings.
+- The check mark in menus sits at the right edge.
+
 ## 1.1.0 (Windows), 0.3.0 (Android)
 
 The first public release.

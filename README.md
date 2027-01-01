@@ -14,7 +14,7 @@
 <br><br>
 </p>
 
-VLC plays almost anything. This gives it an interface you'll want to look at, on your computer and on your phone. Every window below is the real app, recorded while it played.
+VLC plays almost anything. This gives it an interface you'll want to look at, on your computer, your phone and your TV. Every window below is the real app, recorded while it played.
 
 <br>
 
@@ -53,6 +53,8 @@ The visualizers are drawn from the sound. Click a line of the lyrics to jump to 
 <img src="docs/media/android.webp" alt="The Android app: a film playing in landscape and the video library" width="100%">
 
 Playback continues when you leave the app or lock the phone. Double-tap to skip, swipe for brightness and volume, lock the controls, or shrink the film to picture in picture.
+
+The same app runs on Android TV. The menu moves to the left, and everything works from the remote: OK pauses, left and right jump, and holding them seeks. A game controller works too, on the TV or connected to your phone.
 
 <br>
 
@@ -102,6 +104,8 @@ Streams, podcasts, radio and TV lists connect to the addresses you add.
 - **English only** for now.
 - **Windows and Android only.** The Windows app is built with WPF, so Linux and macOS would need a new one.
 - **Android** doesn't have live TV, online subtitles, lyrics, the A-B loop or the light theme yet.
+- **Android TV** has been tested on the Android 16 emulator, not on a real television.
+- **Game controllers** on Android have been tested with simulated input, not with a real controller.
 - Changing the theme restarts the app.
 - The Windows files aren't code-signed, so Windows may warn about an unknown publisher. Checksums are with each release.
 
