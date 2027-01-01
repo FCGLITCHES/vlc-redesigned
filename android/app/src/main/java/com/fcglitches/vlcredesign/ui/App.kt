@@ -112,6 +112,8 @@ fun App(vm: AppViewModel) {
             Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
         )
     }
+    val localNetwork = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.onLocalNetwork(it) }
+    LaunchedEffect(vm.afterLocalNetwork) { if (vm.afterLocalNetwork != null) localNetwork.launch(Manifest.permission.ACCESS_LOCAL_NETWORK) }
     val openDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }

@@ -206,6 +206,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (queue.isEmpty()) return
         val i = index.coerceIn(queue.indices)
         val first = queue[i]
+        if (first.isStream) reaching(first.uri) { start(queue, i, shuffle, open) } else start(queue, i, shuffle, open)
+    }
+
+    /** What to go on with once Android has asked about the local network, whatever the answer. */
+    var afterLocalNetwork by mutableStateOf<(() -> Unit)?>(null); private set
+
+    private fun reaching(address: Uri, then: () -> Unit) {
+        if (LocalNetwork.mustAsk(getApplication(), address)) afterLocalNetwork = then else then()
+    }
+
+    fun onLocalNetwork(granted: Boolean) {
+        val then = afterLocalNetwork
+        afterLocalNetwork = null
+        if (!granted) toast("VLC can't reach devices on your network until you allow it in Android's settings")
+        then?.invoke()
+    }
+
+    private fun start(queue: List<MediaEntry>, i: Int, shuffle: Boolean, open: Boolean) {
+        val first = queue[i]
         Usage.count("play." + if (first.isStream) "stream" else if (first.isVideo) "video" else "music")
         val start = if (settings.resumePlayback && !first.isStream) resumeStore.get(first.id)?.positionMs ?: 0 else 0
         queue.filter { it.id !in byId }.forEach { external[it.id] = it }
@@ -295,7 +314,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun loadFeed(url: String, onLoaded: (Feed) -> Unit = {}) {
+    fun loadFeed(url: String, onLoaded: (Feed) -> Unit = {}) = reaching(Uri.parse(url)) { fetchFeed(url, onLoaded) }
+
+    private fun fetchFeed(url: String, onLoaded: (Feed) -> Unit) {
         if (url in feedLoading) return
         feedLoading = feedLoading + url
         viewModelScope.launch {
