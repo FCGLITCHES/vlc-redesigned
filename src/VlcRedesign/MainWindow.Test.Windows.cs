@@ -19,6 +19,20 @@ public partial class MainWindow
             case "nativecheck":
                 CheckNativeWindow();
                 break;
+            case "nativeshot":
+            {
+                // nativeshot NAME: what libVLC's window shows, also when other windows cover it.
+                var image = CaptureNativeVideo();
+                if (image != null && Environment.GetEnvironmentVariable("VLC_REDESIGN_TRACE") is { Length: > 0 } dir)
+                {
+                    var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+                    using var to = System.IO.File.Create(System.IO.Path.Combine(dir, $"native-{arg}.png"));
+                    png.Save(to);
+                }
+                Diagnostics.Note($"nativeshot {arg}: {(image == null ? "nothing" : $"{image.PixelWidth}x{image.PixelHeight}")}");
+                break;
+            }
             case "screencorner":
             {
                 // The bottom-right of the primary screen, where notifications appear.

@@ -94,5 +94,7 @@ return rgb"),
   <!-- Our own converter for 4:2:2 and 4:4:4 video (camera .mov files, ProRes, screen recordings): source and build script are next to it. -->
   <ItemGroup Condition="'$(VlcWindowsX64Enabled)' != 'false'">
     <Content Include="$(MSBuildThisFileDirectory)..\libvlc-deepcolour\libdeepcolour_plugin.dll" Link="libvlc\win-x64\plugins\video_chroma\libdeepcolour_plugin.dll" CopyToOutputDirectory="PreserveNewest" />
+    <!-- And our own video output for computers without a graphics card. -->
+    <Content Include="$(MSBuildThisFileDirectory)..\libvlc-cpudraw\libcpudraw_plugin.dll" Link="libvlc\win-x64\plugins\video_output\libcpudraw_plugin.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

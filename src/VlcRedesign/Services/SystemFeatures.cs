@@ -14,6 +14,45 @@ internal static class SystemFeatures
     public static bool OtherAudio => true;
     /// <summary>libVLC drawing straight into a window of its own, which also gives HDR output.</summary>
     public static bool NativeVideo => true;
+    /// <summary>
+    /// A graphics card with a driver. Without one Windows imitates Direct3D on the processor, where drawing a 1080p60 video
+    /// took 4.3 cores on top of the 0.5 for decoding it (Ryzen 5 5600H, 2027-01-01), so the picture is drawn by our own
+    /// output for the processor instead (src/libvlc-cpudraw). VLC_REDESIGN_GPU=none|card overrides it in tests.
+    /// </summary>
+    public static bool GraphicsCard => Card.Value;
+    private static readonly Lazy<bool> Card = new(() => Environment.GetEnvironmentVariable("VLC_REDESIGN_GPU") switch
+    {
+        "none" => false,
+        "card" => true,
+        _ => FindCard(),
+    });
+
+    [System.Runtime.InteropServices.DllImport("dxgi.dll")]
+    private static extern int CreateDXGIFactory1(in Guid iid, out IntPtr factory);
+
+    private static unsafe bool FindCard()
+    {
+        const int Size = 312, FlagsAt = 304, SoftwareAdapter = 2; // DXGI_ADAPTER_DESC1, x64
+        try
+        {
+            if (CreateDXGIFactory1(new Guid("770aae78-f26f-4dba-a829-253c83d1b387"), out var factory) < 0) return true;
+            try
+            {
+                byte* desc = stackalloc byte[Size];
+                for (uint i = 0; ; i++)
+                {
+                    IntPtr adapter;
+                    // IDXGIFactory1::EnumAdapters1. Windows lists its imitation ("Microsoft Basic Render Driver") last, marked as software.
+                    if (((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, int>)(*(void***)factory)[12])(factory, i, &adapter) < 0) return false;
+                    int hr = ((delegate* unmanaged[Stdcall]<IntPtr, byte*, int>)(*(void***)adapter)[10])(adapter, desc); // GetDesc1
+                    System.Runtime.InteropServices.Marshal.Release(adapter);
+                    if (hr >= 0 && (*(uint*)(desc + FlagsAt) & SoftwareAdapter) == 0) return true;
+                }
+            }
+            finally { System.Runtime.InteropServices.Marshal.Release(factory); }
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return true; }
+    }
     /// <summary>FFmpeg, which the waveform, the visualizers, the colour reading and reverse playback use.</summary>
     public static bool FFmpeg => true;
     /// <summary>Raising this process above others.</summary>
