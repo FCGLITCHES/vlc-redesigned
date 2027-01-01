@@ -161,10 +161,11 @@ public sealed partial class VideoSurface
                 if (_filmOwned) Free(ref _film);
                 _filmOwned = false;
                 // Pictures that wait are caught up with by drawing faster. A screen no faster than the film can't do that, and the
-                // picture would stay behind the sound: after a second it jumps ahead, once, and every picture after that is shown.
+                // picture would stay behind the sound: it then jumps ahead, once, and every picture after that is shown. On Linux, where the
+                // ticks can be made faster (Pace), a busy computer takes three seconds or so to catch up, and loses nothing.
                 if (_readyQueue.Count < 4 || _player?.Rate > 1.001f) _behind = 0;
                 else if (_behind == 0) _behind = Stopwatch.GetTimestamp();
-                else if (Stopwatch.GetElapsedTime(_behind).TotalSeconds > 1)
+                else if (Stopwatch.GetElapsedTime(_behind).TotalSeconds > (OperatingSystem.IsLinux() ? 5 : 1))
                 {
                     _behind = 0;
                     while (_readyQueue.Count > 2)
