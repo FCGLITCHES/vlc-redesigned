@@ -195,17 +195,20 @@ jobs:
           sed "s#^open #&$m/#" .github/desktop/distro.txt | awk '{print} /^shot film/ || /^shot fullscreen/ {print "wait 6000"} /^shot .*60/ {print "wait 2000"}' > out/real.txt
           # real-software: without the Mac's video decoder, which this virtual Mac only imitates.
           echo '{ "Volume": 80, "Recent": [], "General": { "Values": { "performance.hw": "Off" } } }' > out/software.json
+          bash .github/desktop/control.sh >/dev/null   # the first one after a start is far off
           for a in real real-software real-intel; do
+            # What the machine itself misses in six seconds may be missing from the film of 60 too, but never more than 12 on top of the 6.
+            own=$(($(bash .github/desktop/control.sh) / 2)); [ $own -le 12 ] || own=12; echo "$a: the Mac itself misses $own in six seconds"
             [ $a = real-intel ] && app="out/intel/VLC Redesigned.app" || app="out/VLC Redesigned.app"
             [ $a = real ] && export SETTINGS= || export SETTINGS="$PWD/out/software.json"
             rm -f out/shots/$a/shot-*; (sleep 3; bash .github/desktop/seen.sh "$PWD/out/shots/$a" film fullscreen > out/seen-$a.txt 2>&1) &
             rm -f out/busy-$a.txt; (for _ in $(seq 480); do [ -e out/shots/$a/shot-full60.png ] && break; sleep 0.25; done; sleep 4; top -l 2 -s 2 -n 9 -o cpu -stats command,cpu | tail -n 21 > out/busy-$a.txt) &
             OPEN=1 REAL=1 LIMIT=150 bash .github/desktop/run.sh "$app/Contents/MacOS" out/real.txt out/shots/$a "$m/film.mp4" || bad=1
             wait; cat out/seen-$a.txt; grep 'PresentInterval\[' out/shots/$a/trace.log | tail -14 | cut -c1-600
-            # Both films must be whole, but for a few pictures: the machine is shared and has no graphics card. Translated by Rosetta the
+            # Both films must be whole, but for a few pictures and what the machine misses by itself. Translated by Rosetta the
             # film only has to move.
             n=0; while read -r x y; do n=$((n + 1)); [ $n -lt 3 ] && rate=30 || rate=60; echo "$a: $((y - x)) of $((rate * 6)) pictures in six seconds"
-              [ $a = real-intel ] || [ $((y - x)) -ge $((rate * 6 - 6)) ] || { echo "$a: pictures are missing"; bad=1; }
+              [ $a = real-intel ] || [ $((y - x)) -ge $((rate * 6 - 6 - rate / 60 * own)) ] || { echo "$a: pictures are missing"; bad=1; }
             done < <(grep -a ' counts ' out/shots/$a/trace.log | sed 's/.*presented=\([0-9]*\).*/\1/' | paste - -)
             [ $n = 4 ] || { echo "$a: not everything was played"; bad=1; }; echo "$a, during the film of 60:"; grep -v "^$" out/busy-$a.txt || true
             [ "$(awk '/: seen/ && $3 >= 10' out/seen-$a.txt | wc -l)" -eq 2 ] || { echo "$a: the film does not move as it should on the screen"; bad=1; }
