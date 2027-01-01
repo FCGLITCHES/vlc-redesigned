@@ -155,7 +155,9 @@ public sealed partial class PlayerService : IDisposable
     }
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (int Width, int Height)> _videoDimensions = new(StringComparer.OrdinalIgnoreCase);
-    private bool _disposed;
+    // Once set, nothing may ask libVLC about the player: it is gone, and asking ends the app with a crash (on a Mac, closing
+    // while a song played did that one time in eight). The window lives a moment longer and still reads the time and the tracks.
+    private volatile bool _disposed;
     private readonly DispatcherTimer _nativeStartup = new() { Interval = TimeSpan.FromSeconds(8) };
     public bool NativeOutput { get; private set; }
     public Func<bool, int, int, IntPtr>? ConfigureVideoOutput { get; set; }
@@ -405,8 +407,8 @@ public sealed partial class PlayerService : IDisposable
     public IReadOnlyList<string> Queue => _queue;
     public int Index { get; private set; } = -1;
     public string? Current => Index >= 0 && Index < _queue.Count ? _queue[Index] : null;
-    public long Length => _player.Length;
-    public long Time => ReverseTime ?? _pinnedTime ?? (_player.Time is var t && t <= 0 && _soughtTime is { } sought ? sought : t);
+    public long Length => _disposed ? 0 : _player.Length;
+    public long Time => ReverseTime ?? _pinnedTime ?? (EngineTime is var t && t <= 0 && _soughtTime is { } sought ? sought : t);
     private long? _soughtTime; // the last seek's target, until libVLC reports a time of its own
     // The paused picture's exact time (reverse playback handing back), until playback moves: libVLC's own time can lag
     // a paused picture by many frames.
@@ -441,7 +443,7 @@ public sealed partial class PlayerService : IDisposable
     }
 
     /// <summary>libVLC's own time, also while reverse playback shows another.</summary>
-    public long EngineTime => _player.Time;
+    public long EngineTime => _disposed ? 0 : _player.Time;
 
     /// <summary>The picture's time while reverse playback shows it (libVLC is paused meanwhile); null otherwise.</summary>
     public long? ReverseTime { get; set; }
@@ -454,8 +456,8 @@ public sealed partial class PlayerService : IDisposable
 
     /// <summary>Tells the time listeners about a time libVLC isn't playing (reverse playback).</summary>
     public void AnnounceTime(long ms) => TimeChanged?.Invoke(this, ms);
-    public float Position => _player.Position;
-    public bool IsSeekable => _player.IsSeekable;
+    public float Position => _disposed ? 0 : _player.Position;
+    public bool IsSeekable => !_disposed && _player.IsSeekable;
     public bool Loop { get; set; }
     public bool RepeatOne { get; set; }
 
@@ -599,12 +601,12 @@ public sealed partial class PlayerService : IDisposable
 
     /// <summary>libVLC's own mute state of the output (diagnostics): follows the Windows audio session, so it shows
     /// a mute the app did not ask for.</summary>
-    public bool OutputMuted => _player.Mute;
+    public bool OutputMuted => !_disposed && _player.Mute;
 
     public float Rate
     {
         // While it is stepping down the speed asked for is the answer, so the controls don't show the steps.
-        get => _rateTarget ?? _player.Rate;
+        get => _rateTarget ?? (_disposed ? 1 : _player.Rate);
         set
         {
             _rateTarget = Math.Clamp(value, 0.25f, 4f);
@@ -1364,11 +1366,11 @@ public sealed partial class PlayerService : IDisposable
     public IReadOnlyList<string> ExternalSubtitles => _externalSubtitles;
 
     public IReadOnlyList<(int Id, string Name)> VideoTracks =>
-        _player.VideoTrackDescription.Select(t => (t.Id, t.Name ?? $"Track {t.Id}")).ToList();
+        _disposed ? [] : _player.VideoTrackDescription.Select(t => (t.Id, t.Name ?? $"Track {t.Id}")).ToList();
 
     public int VideoTrack
     {
-        get => _player.VideoTrack;
+        get => _disposed ? -1 : _player.VideoTrack;
         set => _player.SetVideoTrack(value);
     }
 
@@ -1382,7 +1384,7 @@ public sealed partial class PlayerService : IDisposable
     /// <summary>Subtitle delay in milliseconds.</summary>
     public long SubtitleDelay
     {
-        get => _player.SpuDelay / 1000;
+        get => _disposed ? 0 : _player.SpuDelay / 1000;
         set => _player.SetSpuDelay(value * 1000);
     }
 
@@ -1420,7 +1422,7 @@ public sealed partial class PlayerService : IDisposable
         }
     }
 
-    public int Chapter => _player.Chapter;
+    public int Chapter => _disposed ? -1 : _player.Chapter;
 
     // libVLCSharp exposes the preset/band tables as instance members.
     private static readonly Lazy<Equalizer> Tables = new(() => new Equalizer());
@@ -1714,7 +1716,7 @@ public sealed partial class PlayerService : IDisposable
     /// libvlc_media_player_get_media, which retains, and the wrapper has no finalizer, so every undisposed read keeps
     /// that media (and its native resources) alive for the rest of the session.
     /// </summary>
-    private Media? CurrentMedia() => _player.Media;
+    private Media? CurrentMedia() => _disposed ? null : _player.Media;
 
     /// <summary>Restarts the current item at the same position (for options that only apply when opening).</summary>
     public void Reload() => Reload(int.MinValue);
@@ -1744,27 +1746,27 @@ public sealed partial class PlayerService : IDisposable
     private static extern void libvlc_media_player_set_media(IntPtr player, IntPtr media);
 
     public IReadOnlyList<(int Id, string Name)> AudioTracks =>
-        _player.AudioTrackDescription.Select(t => (t.Id, t.Name ?? $"Track {t.Id}")).ToList();
+        _disposed ? [] : _player.AudioTrackDescription.Select(t => (t.Id, t.Name ?? $"Track {t.Id}")).ToList();
 
     public int AudioTrack
     {
-        get => _player.AudioTrack;
+        get => _disposed ? -1 : _player.AudioTrack;
         set => _player.SetAudioTrack(value);
     }
 
     public IReadOnlyList<(int Id, string Name)> SubtitleTracks =>
-        _player.SpuDescription.Select(t => (t.Id, t.Name ?? $"Track {t.Id}")).ToList();
+        _disposed ? [] : _player.SpuDescription.Select(t => (t.Id, t.Name ?? $"Track {t.Id}")).ToList();
 
     public int SubtitleTrack
     {
-        get => _player.Spu;
+        get => _disposed ? -1 : _player.Spu;
         set => _player.SetSpu(value);
     }
 
     public void Dispose()
     {
         _disposed = true;
-        _nativeStartup.Stop();
+        foreach (var timer in new[] { _nativeStartup, _settle, _muteCheck, _decoderWatchEnd, _rateStep, _resumeWait, _stereoHold }) timer.Stop();
         StopDiscovery();
         var player = _player;
         var media = _media;
@@ -1970,7 +1972,7 @@ public sealed partial class PlayerService : IDisposable
         StateChanged?.Invoke(this, state);
     }
 
-    private void Post(Action a) => _ui.BeginInvoke(a);
+    private void Post(Action a) => _ui.BeginInvoke(() => { if (!_disposed) a(); });
 
     public static IEnumerable<string> MediaInFolder(string folder) => MediaInFolder(folder, false);
 

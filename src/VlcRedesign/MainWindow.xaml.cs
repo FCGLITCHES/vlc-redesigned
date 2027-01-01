@@ -206,9 +206,6 @@ public partial class MainWindow : Window
         PlayButton.Tag = playing ? "pause" : null;
         PlayButton.ToolTip = playing ? "Pause (Space)" : "Play (Space)";
         Native.KeepDisplayOn(playing && Video.HasVideo && _settings.General.Bool("video.screensaver"));
-#if DESKTOP_PORT
-        Native.ExactTimers(playing);
-#endif
 
         if (state == PlaybackState.Playing) TryResume();
         if (state == PlaybackState.Error && _player.Current is { } failed && (IsUrl(failed) || File.Exists(failed)))
