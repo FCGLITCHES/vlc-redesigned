@@ -107,7 +107,7 @@ public sealed partial class VideoSurface
         if (Holding) Diagnostics.Note("picture hold ends: first converted frame");
         _still = null;
         _holding = false;
-        _bitmap = new System.Windows.Media.Imaging.WriteableBitmap(l.Width, l.Height, 96, 96, PixelFormats.Bgr32, null);
+        _bitmap = new System.Windows.Media.Imaging.WriteableBitmap(l.Width, l.Height, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null);
         _bitmapNumber = -1;
         _pictureSize = new Size(l.SourceWidth, l.SourceHeight);
         _bitmapGeneration = generation;
