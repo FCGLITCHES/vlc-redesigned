@@ -35,6 +35,12 @@
 - **HDR films on normal screens are no longer pale and dark.** The average colour error went from 58.0 to 40.9, and for a skin tone from 23.6 to 2.3.
 - **Less memory for films.** When the graphics card decodes, a 4K HDR film now takes about 520 MB instead of 1.8 GB, and starts a little sooner. The app learns which kinds of video your card decodes, so it works from the second film of a kind on.
 
+**Computers without a graphics card (Windows)**
+
+- **The player no longer needs one.** Without a graphics card, or without its driver, Windows imitates one on the processor, which is slow. The app now notices and draws the picture itself, HDR included. On two test computers without a card, a 1080p60 video used 2.3 to 2.6 processor cores before and uses 0.4 to 0.5 now, decoding included; 4K30 went from 1.6–1.8 to 0.6–0.7. With only two processor threads, 1080p60 went from about 41–44 pictures a second to all 60.
+- Turning and mirroring the picture works at full speed there too.
+- **Slow computers catch up.** When the processor can't keep up with a video, the player now skips work that is hardly visible. 4K30 H.264 on two processor threads went from about 17 to 30 pictures a second on a laptop, a few seconds into the film.
+
 ## 0.5.0 (Android)
 
 - **Updates from inside the app.** A new version is downloaded on Wi-Fi and installed when you tap **Update**, on Home or in About. Android asks once whether VLC may install apps.
