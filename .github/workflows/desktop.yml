@@ -63,6 +63,13 @@ jobs:
       - name: Media keys
         if: ${{ !cancelled() }}
         run: dbus-run-session -- bash .github/desktop/media-keys.sh /usr/lib/vlc-redesigned out/shots/media-keys "out/media/Test film.mp4"
+      - name: Start the AppImage
+        if: ${{ !cancelled() }}
+        # A folder with one program in it, as run.sh wants. The runner has no FUSE, so it unpacks itself first.
+        run: |
+          mkdir -p out/appimage; chmod +x out/packages/*.AppImage
+          printf '#!/bin/sh\nexec "%s" "$@"\n' "$(ls "$PWD"/out/packages/*.AppImage)" > out/appimage/VlcRedesign; chmod +x out/appimage/VlcRedesign
+          APPIMAGE_EXTRACT_AND_RUN=1 bash .github/desktop/run.sh out/appimage .github/desktop/film.txt out/shots/appimage "out/media/Test film.mp4"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: linux-screenshots, path: out/shots }
@@ -102,6 +109,14 @@ jobs:
           bash .github/desktop/run.sh "$app" .github/desktop/film.txt out/shots/film "out/media/Test film.mp4" || bad=1
           bash .github/desktop/run.sh "$app" .github/desktop/song.txt out/shots/song "out/media/Test song.mp3" || bad=1
           exit $bad
+      - name: Run the Intel app
+        if: ${{ !cancelled() }}
+        # Translated by Rosetta: no Intel Mac here, but the same files.
+        run: |
+          arch -x86_64 /usr/bin/true 2>/dev/null || softwareupdate --install-rosetta --agree-to-license
+          mkdir -p out/mount out/intel; hdiutil attach out/packages/*-x86_64.dmg -nobrowse -mountpoint out/mount -quiet
+          cp -R "out/mount/VLC Redesigned.app" out/intel/; hdiutil detach out/mount -quiet
+          LIMIT=150 bash .github/desktop/run.sh "out/intel/VLC Redesigned.app/Contents/MacOS" .github/desktop/film.txt out/shots/intel "out/media/Test film.mp4"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: macos-screenshots, path: out/shots }
