@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.SharedPreferences
 import android.net.Uri
+import android.view.KeyEvent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +24,7 @@ import com.fcglitches.vlcredesign.library.toEntry
 import com.fcglitches.vlcredesign.playback.PlaybackService
 import com.fcglitches.vlcredesign.playback.PlayerState
 import com.fcglitches.vlcredesign.playback.ResumeStore
+import com.fcglitches.vlcredesign.ui.FocusMemory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -71,12 +73,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var controller: MediaController? by mutableStateOf(null); private set
     var playerOpen by mutableStateOf(false)
     var inPip by mutableStateOf(false)
+    /** The open player's answer to keys, which count there wherever focus is. */
+    var playerKeys: ((KeyEvent) -> Boolean)? = null
 
     // Navigation
     var tab by mutableStateOf(Tab.Home); private set
     var stack by mutableStateOf<List<Route>>(emptyList()); private set
     /** Folder path open in the Videos tab ("" = top level). */
     var videoFolder by mutableStateOf("")
+    /** What each screen had focused on a television; outlives the activity like the rest of the navigation. */
+    val focusMemory = FocusMemory()
 
     // Overlays owned by the app shell
     var menu by mutableStateOf<MenuTarget?>(null)

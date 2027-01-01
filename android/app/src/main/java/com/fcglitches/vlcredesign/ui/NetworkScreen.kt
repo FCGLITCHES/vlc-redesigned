@@ -73,7 +73,7 @@ fun NetworkScreen(vm: AppViewModel, padding: PaddingValues) {
 
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+        contentPadding = screenPadding(padding),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         item(key = "title") { LibraryTitle("Network", "Streams, internet radio and podcasts") }
@@ -115,7 +115,7 @@ fun NetworkScreen(vm: AppViewModel, padding: PaddingValues) {
         }
         item(key = "radio") {
             if (stations.isEmpty()) {
-                Text("Add a station's stream address to keep it one tap away.", style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg3)
+                Text(if (LocalTv.current) "Add a station's stream address to keep it here." else "Add a station's stream address to keep it one tap away.", style = MaterialTheme.typography.bodyMedium, color = Vlc.Hint)
             } else {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(stations, key = { it.url }) { st ->
@@ -140,7 +140,7 @@ fun NetworkScreen(vm: AppViewModel, padding: PaddingValues) {
         }
         item(key = "pods") {
             if (podcasts.isEmpty()) {
-                Text("Subscribed podcasts appear here with their latest episodes.", style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg3)
+                Text("Subscribed podcasts appear here with their latest episodes.", style = MaterialTheme.typography.bodyMedium, color = Vlc.Hint)
             } else {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(podcasts, key = { it.url }) { p ->
@@ -169,22 +169,24 @@ fun NetworkScreen(vm: AppViewModel, padding: PaddingValues) {
 /** A station as a radio dial: frequency-style initials on a coloured face, the name beneath. */
 @Composable
 private fun StationDial(station: Station, playing: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
-    Column(Modifier.width(112.dp).pressable(onClick, onLongClick)) {
-        Box(Modifier.size(112.dp).clip(RoundedCornerShape(56.dp)).background(placeholderBrush(station.url)), contentAlignment = Alignment.Center) {
+    val focus = rememberFocusFrame()
+    Column(Modifier.width(112.dp).tvItem(focus).pressable(onClick, onLongClick)) {
+        Box(Modifier.tvRing(focus, 56.dp).size(112.dp).clip(RoundedCornerShape(56.dp)).background(placeholderBrush(station.url)), contentAlignment = Alignment.Center) {
             Box(Modifier.size(84.dp).clip(RoundedCornerShape(42.dp)).background(Color.Black.copy(alpha = if (playing) 0.2f else 0.45f)), contentAlignment = Alignment.Center) {
                 VIcon(R.drawable.vlc_menu_streaming, null, tint = if (playing) Vlc.Accent else Color.White.copy(alpha = 0.85f), size = 30.dp)
             }
         }
         Spacer(Modifier.height(8.dp))
         Text(station.name, style = MaterialTheme.typography.titleSmall, color = if (playing) Vlc.Accent else Vlc.Fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(host(station.url), style = MaterialTheme.typography.bodySmall, color = Vlc.Fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(host(station.url), style = MaterialTheme.typography.bodySmall, color = Vlc.Hint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 private fun PodcastCover(p: Podcast, onClick: () -> Unit, onLongClick: () -> Unit) {
-    Column(Modifier.width(128.dp).pressable(onClick, onLongClick)) {
-        Box(Modifier.size(128.dp).clip(RoundedCornerShape(10.dp)).background(placeholderBrush(p.title)).padding(12.dp)) {
+    val focus = rememberFocusFrame()
+    Column(Modifier.width(128.dp).tvItem(focus).pressable(onClick, onLongClick)) {
+        Box(Modifier.tvRing(focus, 10.dp).size(128.dp).clip(RoundedCornerShape(10.dp)).background(placeholderBrush(p.title)).padding(12.dp)) {
             VIcon(R.drawable.vlc_ui_music, null, Modifier.align(Alignment.TopEnd), tint = Color.White.copy(alpha = 0.35f), size = 20.dp)
             Text(
                 p.title,
@@ -232,7 +234,7 @@ fun PodcastScreen(vm: AppViewModel, url: String, padding: PaddingValues) {
 
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+        contentPadding = screenPadding(padding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "header") {
@@ -254,7 +256,7 @@ fun PodcastScreen(vm: AppViewModel, url: String, padding: PaddingValues) {
                 }
                 Spacer(Modifier.height(16.dp))
                 Row {
-                    VlcButton("Play latest", { vm.play(entries) }, Modifier.weight(1f), icon = R.drawable.vlc_menu_play)
+                    VlcButton("Play latest", { vm.play(entries) }, Modifier.weight(1f), icon = R.drawable.vlc_menu_play, first = true)
                     Spacer(Modifier.width(8.dp))
                     if (subscribed) VlcButton("Unsubscribe", { vm.userData.removePodcast(url); vm.toast("Unsubscribed") }, Modifier.weight(1f), primary = false)
                     else VlcButton("Subscribe", { vm.subscribe(url) }, Modifier.weight(1f), primary = false, icon = R.drawable.vlc_ui_add)
@@ -279,13 +281,13 @@ fun PodcastScreen(vm: AppViewModel, url: String, padding: PaddingValues) {
 @Composable
 private fun EpisodeRow(ep: Episode, dateFormat: SimpleDateFormat, current: Boolean, resume: Float?, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (current) Vlc.AccentDeep else Vlc.Surface).clickableNoRipple(onClick).padding(12.dp),
+        Modifier.fillMaxWidth().tvFocus(scale = 1.01f).clip(RoundedCornerShape(8.dp)).background(if (current) Vlc.AccentDeep else Vlc.Surface).clickableNoRipple(onClick).padding(12.dp),
     ) {
         Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (ep.publishedAt > 0) {
                 val d = Date(ep.publishedAt)
                 Text(SimpleDateFormat("d", Locale.getDefault()).format(d), style = MaterialTheme.typography.titleLarge, color = Vlc.Accent)
-                Text(SimpleDateFormat("MMM", Locale.getDefault()).format(d).uppercase(), style = MaterialTheme.typography.labelSmall, color = Vlc.Fg3)
+                Text(SimpleDateFormat("MMM", Locale.getDefault()).format(d).uppercase(), style = MaterialTheme.typography.labelSmall, color = Vlc.Hint)
             } else {
                 VIcon(if (ep.isVideo) R.drawable.vlc_ui_video else R.drawable.vlc_ui_music, null, size = 22.dp)
             }
@@ -305,7 +307,7 @@ private fun EpisodeRow(ep: Episode, dateFormat: SimpleDateFormat, current: Boole
                         if (ep.isVideo) "Video" else null,
                         ep.publishedAt.takeIf { it > 0 }?.let { dateFormat.format(Date(it)) },
                     ).joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall, color = Vlc.Fg3,
+                    style = MaterialTheme.typography.labelSmall, color = Vlc.Hint,
                 )
                 if (resume != null) {
                     Spacer(Modifier.width(10.dp))

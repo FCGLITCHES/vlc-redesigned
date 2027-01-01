@@ -15,6 +15,8 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.TextureView
 import androidx.activity.compose.BackHandler
@@ -31,6 +33,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -64,6 +67,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -74,22 +78,29 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -118,6 +129,7 @@ import com.fcglitches.vlcredesign.library.Thumbnails
 import com.fcglitches.vlcredesign.library.rememberThumbnail
 import com.fcglitches.vlcredesign.playback.PlaybackService
 import com.fcglitches.vlcredesign.playback.PlayerState
+import com.fcglitches.vlcredesign.supportsPip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -137,6 +149,7 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
     val ps = vm.player
     val controller = vm.controller ?: return
     val s = vm.settings
+    val tv = LocalTv.current
     val activity = LocalActivity.current
     val view = LocalView.current
     val context = LocalContext.current
@@ -162,6 +175,7 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
     val toast = remember { ToastState() }
     val level = remember { LevelState() }
     val seek = remember { SeekDragState() }
+    val remote = remember { RemoteState() }
     val tabs = if (ps.isVideo) VIDEO_TABS else AUDIO_TABS
 
     LaunchedEffect(ps.isVideo) { if (panel != null && panel !in tabs) panel = PanelTab.Playback }
@@ -169,7 +183,9 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
 
     BackHandler {
         when {
-            panel != null -> panel = null
+            panel != null -> { panel = null; poke++ }
+            // On TV, Back clears the picture first and leaves on the next press.
+            tv && ps.isVideo && controlsVisible -> controlsVisible = false
             locked -> { controlsVisible = true; poke++; toast.show("Locked · tap the lock to unlock") }
             else -> onClose()
         }
@@ -178,12 +194,12 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
     // Video controls fade out while playing; the lock button fades sooner.
     LaunchedEffect(controlsVisible, poke, ps.isPlaying, panel, ps.isVideo, locked) {
         if (ps.isVideo && controlsVisible && (locked || (ps.isPlaying && panel == null))) {
-            delay(if (locked) 2000 else 3500)
+            delay(if (locked) 2000 else if (tv) 5000 else 3500)
             controlsVisible = false
         }
     }
     val wide = ps.isVideo && ps.videoAspect > 1.05f
-    DisposableEffect(wide, s.autoRotate, locked) {
+    if (!tv) DisposableEffect(wide, s.autoRotate, locked) {
         activity?.requestedOrientation = when {
             locked -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
             s.autoRotate && wide -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -234,9 +250,61 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
     }
     val enterPip: () -> Unit = { (activity as? MainActivity)?.enterPip() }
 
+    val controlsShown = (controlsVisible || !ps.isVideo) && panel == null
+    val arrows = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    // A remote, or on a phone a game controller or keyboard: focus follows what is showing.
+    val remoteInUse = tv || (arrows && !locked)
+    if (remoteInUse) RemoteFocus(remote, controlsShown, panel, ps.isVideo)
+    LaunchedEffect(seek.active, seek.target) {
+        // The release of a held key can get lost (a dialog, a sleeping remote): land where the scrub stopped.
+        if (!seek.active || !seek.byKey) return@LaunchedEffect
+        delay(1200)
+        actions.seekTo(seek.target)
+        seek.end()
+    }
+    val reveal: (RemoteTarget) -> Unit = { remote.target = it; controlsVisible = true; poke++ }
+    val togglePanel: (PanelTab) -> Unit = { tab -> if (panel == tab) { panel = null; poke++ } else openPanel(tab) }
+    val onKey: (KeyEvent) -> Boolean = onKey@{ e ->
+        if (e.keyCode == KeyEvent.KEYCODE_VOLUME_UP || e.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) return@onKey false
+        poke++
+        val first = e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0
+        // On a phone a headset's keys belong to the system, which tells one press from two.
+        if (tv || e.isFromSource(InputDevice.SOURCE_GAMEPAD)) when (e.keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> { if (first) { actions.togglePlay(flash = ps.isVideo); reveal(remote.target) }; return@onKey true }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { if (first) { controller.play(); reveal(remote.target) }; return@onKey true }
+            KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> { if (first) { controller.pause(); reveal(remote.target) }; return@onKey true }
+            KeyEvent.KEYCODE_MEDIA_NEXT -> { if (first) actions.next(); return@onKey true }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { if (first) actions.previous(); return@onKey true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { actions.jumpOrScrub(1, e, seek) { reveal(RemoteTarget.Bar) }; return@onKey true }
+            KeyEvent.KEYCODE_MEDIA_REWIND -> { actions.jumpOrScrub(-1, e, seek) { reveal(RemoteTarget.Bar) }; return@onKey true }
+            KeyEvent.KEYCODE_CAPTIONS -> { if (first && !locked && PanelTab.Subtitles in tabs) togglePanel(PanelTab.Subtitles); return@onKey true }
+            KeyEvent.KEYCODE_MENU -> { if (first && !locked) togglePanel(panel ?: lastPanel.takeIf { it in tabs } ?: PanelTab.Playback); return@onKey true }
+        }
+        if (locked) {
+            if (first) controlsVisible = true
+            return@onKey false
+        }
+        // The rest belongs to the picture and the seek bar; buttons and panels handle their own keys.
+        if (panel != null || ps.error != null || (remoteInUse && controlsShown && !remote.onBar)) return@onKey false
+        when (e.keyCode) {
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                if (first) { actions.togglePlay(flash = ps.isVideo && !controlsShown); reveal(RemoteTarget.Bar) }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> { actions.jumpOrScrub(-1, e, seek) { reveal(RemoteTarget.Bar) }; true }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> { actions.jumpOrScrub(1, e, seek) { reveal(RemoteTarget.Bar) }; true }
+            KeyEvent.KEYCODE_DPAD_UP -> if (controlsShown) false else { if (first) reveal(RemoteTarget.Top); true }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (controlsShown) false else { if (first) reveal(RemoteTarget.Bar); true }
+            else -> false
+        }
+    }
+    SideEffect { vm.playerKeys = onKey }
+    DisposableEffect(vm) { onDispose { vm.playerKeys = null } }
     BoxWithConstraints(Modifier.fillMaxSize().background(if (ps.isVideo) Color.Black else Vlc.Bg)) {
+        // Holds the remote's focus while there is nothing but the picture.
+        if (remoteInUse) Box(Modifier.fillMaxSize().focusRequester(remote.picture).focusProperties { canFocus = !controlsShown && panel == null }.focusable())
         val landscape = maxWidth > maxHeight
-        val panelWidth = minOf(380.dp, maxWidth * 0.55f)
+        val panelWidth = if (tv) 384.dp else minOf(380.dp, maxWidth * 0.55f)
         val panelView: @Composable (Modifier) -> Unit = { m ->
             val tab = panel
             if (tab != null) PlayerPanel(
@@ -245,7 +313,7 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
                 selected = tab,
                 onSelect = openPanel,
                 adjust = adjust,
-                onClose = { panel = null },
+                onClose = { panel = null; poke++ },
                 onSnapshot = snapshot,
                 onPip = enterPip,
                 onAddSubtitle = { pickSubtitle.launch(arrayOf("*/*")) },
@@ -259,7 +327,7 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
                     VideoSurface(controller, adjust, s, onView = { playerView = it }, modifier = Modifier.fillMaxSize(), captionLine = controlsTop.takeIf { controlsVisible && !locked })
                     if (locked) {
                         LockLayer(controlsVisible, onTap = { controlsVisible = true; poke++ }, onUnlock = { locked = false; controlsVisible = true; poke++ })
-                    } else {
+                    } else if (!tv) {
                         GestureLayer(
                             swipe = s.swipeGestures,
                             doubleTapSeek = s.doubleTapSeek,
@@ -277,24 +345,28 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
                     SeekPreview(seek, ps, Modifier.align(Alignment.Center))
                     PlayFlash(flash, Modifier.align(Alignment.Center))
                     if (ps.isBuffering) CircularProgressIndicator(Modifier.align(Alignment.Center).size(48.dp), color = Vlc.Accent, strokeWidth = 3.dp)
-                    if (s.showStatistics) StatsOverlay(Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Start)).padding(start = 12.dp, top = 64.dp))
-                    if (!locked) AnimatedVisibility(controlsVisible, enter = fadeIn(tween(150)), exit = fadeOut(tween(250))) {
+                    if (s.showStatistics) StatsOverlay(Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Start)).padding(start = if (tv) TvMarginX else 12.dp, top = if (tv) 84.dp else 64.dp))
+                    if (!locked) AnimatedVisibility(if (tv) controlsShown else controlsVisible, enter = fadeIn(tween(150)), exit = fadeOut(tween(250))) {
                         VideoControls(
                             vm = vm,
                             actions = actions,
                             panel = panel,
                             onClose = onClose,
-                            onPanel = { tab -> if (panel == tab) panel = null else openPanel(tab) },
+                            onPanel = togglePanel,
                             onTogglePanel = { if (panel != null) panel = null else openPanel(lastPanel) },
                             onPip = enterPip,
                             onLock = { locked = true; panel = null; toast.show("Screen locked") },
                             onInteract = { poke++ },
                             onControlsTop = { controlsTop = it },
+                            remote = remote,
+                            scrub = seek.target.takeIf { seek.active },
                         )
                     }
                 }
             } else {
-                AudioStage(vm, actions, compact, panel, onClose, onPanel = { tab -> if (panel == tab) panel = null else openPanel(tab) })
+                if (tv) TvAudioStage(vm, actions, remote, panel != null, seek.target.takeIf { seek.active }) { openPanel(it) }
+                else AudioStage(vm, actions, compact, panel, remote, seek.target.takeIf { seek.active }, onClose, onPanel = togglePanel)
+                SeekPreview(seek, ps, Modifier.align(Alignment.Center))
             }
         }
 
@@ -315,7 +387,7 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
             }
         }
 
-        ps.error?.let { ErrorBanner(it, ps.hasNext, onSkip = { ps.clearError(); controller.seekToNext(); controller.prepare(); controller.play() }, onDismiss = ps::clearError, modifier = Modifier.align(Alignment.TopCenter)) }
+        ps.error?.let { TvFocusScope(modifier = Modifier.align(Alignment.TopCenter)) { ErrorBanner(it, ps.hasNext, onSkip = { ps.clearError(); controller.seekToNext(); controller.prepare(); controller.play() }, onDismiss = ps::clearError, modifier = Modifier) } }
         Toast(toast, Modifier.align(Alignment.TopCenter))
     }
 }
@@ -506,6 +578,27 @@ private class PlayerActions(
         ps.positionMs = target
     }
 
+    /** A remote's Left and Right: a press jumps one step; holding it scrubs, faster the longer it is held, and lands on release. */
+    fun jumpOrScrub(direction: Int, e: KeyEvent, seek: SeekDragState, onScrub: () -> Unit) {
+        if (ps.durationMs <= 0) return
+        val repeat = e.repeatCount
+        when {
+            e.action == KeyEvent.ACTION_UP -> if (seek.active) {
+                seekTo(seek.target)
+                seek.end()
+            }
+            repeat == 0 -> skip(direction)
+            else -> {
+                if (!seek.active) {
+                    seek.begin(controller.currentPosition, byKey = true)
+                    onScrub()
+                }
+                val step = (400L + repeat * 60L).coerceAtMost(maxOf(1_000L, ps.durationMs / 60))
+                seek.target = (seek.target + direction * step).coerceIn(0, ps.durationMs)
+            }
+        }
+    }
+
     fun previous() = controller.seekToPrevious()
     fun next() = controller.seekToNext()
     fun toggleShuffle() { controller.shuffleModeEnabled = !controller.shuffleModeEnabled }
@@ -517,6 +610,51 @@ private class PlayerActions(
         }
     }
 }
+
+// ---- Remote control --------------------------------------------------------------------------
+
+/** Where the remote's focus goes when the controls appear. */
+private enum class RemoteTarget { Bar, Top, Opener }
+
+/** Focus inside the player on TV: the bare picture, the seek bar, and the button that opened the last panel. */
+private class RemoteState {
+    val picture = FocusRequester()
+    val bar = FocusRequester()
+    val top = FocusRequester()
+    private val openers = HashMap<String, FocusRequester>()
+    fun opener(name: String) = openers.getOrPut(name) { FocusRequester() }
+    var lastOpener: String? = null
+    var target by mutableStateOf(RemoteTarget.Bar)
+    var onBar by mutableStateOf(false)
+}
+
+/** Moves focus along with what is showing: picture, controls, or back to the button a panel was opened from. */
+@Composable
+private fun RemoteFocus(remote: RemoteState, shown: Boolean, panel: PanelTab?, isVideo: Boolean) {
+    var hadPanel by remember { mutableStateOf(false) }
+    LaunchedEffect(shown, panel != null, isVideo) {
+        if (panel != null) {
+            hadPanel = true
+            return@LaunchedEffect // the panel takes focus itself
+        }
+        if (hadPanel && shown) remote.target = RemoteTarget.Opener
+        hadPanel = false
+        repeat(40) {
+            withFrameNanos { }
+            val to = when {
+                !shown -> remote.picture
+                remote.target == RemoteTarget.Top -> remote.top
+                remote.target == RemoteTarget.Opener -> remote.lastOpener?.let(remote::opener) ?: remote.bar
+                else -> remote.bar
+            }
+            if (runCatching { to.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+        }
+    }
+}
+
+/** Marks a button that opens a panel, so closing the panel comes back to it. */
+private fun Modifier.opens(remote: RemoteState, name: String): Modifier =
+    focusRequester(remote.opener(name)).onFocusChanged { if (it.hasFocus) remote.lastOpener = name }
 
 @Composable
 private fun GestureLayer(
@@ -612,7 +750,7 @@ private fun LockLayer(visible: Boolean, onTap: () -> Unit, onUnlock: () -> Unit)
         AnimatedVisibility(visible, enter = fadeIn(tween(120)), exit = fadeOut(tween(300)), modifier = Modifier.align(Alignment.Center)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
-                    Modifier.size(72.dp).clip(CircleShape).background(Vlc.AccentDeep).clickableNoRipple(onUnlock),
+                    Modifier.size(72.dp).clip(CircleShape).background(Vlc.AccentDeep).tvFocus(36.dp, inset = true).clickableNoRipple(onUnlock),
                     contentAlignment = Alignment.Center,
                 ) { VIcon(R.drawable.vlc_ui_lock, "Unlock", tint = Vlc.Accent, size = 30.dp) }
                 Spacer(Modifier.height(10.dp))
@@ -636,8 +774,13 @@ private fun VideoControls(
     onLock: () -> Unit,
     onInteract: () -> Unit,
     onControlsTop: (Float) -> Unit,
+    remote: RemoteState,
+    scrub: Long?,
 ) {
     val ps = vm.player
+    val tv = LocalTv.current
+    val context = LocalContext.current
+    val pip = remember { context.supportsPip() }
     val textGroups = ps.tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
     val subsOn = textGroups.any { g -> (0 until g.length).any { g.isTrackSelected(it) } }
     val audioCount = ps.tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.sumOf { it.length }
@@ -649,10 +792,10 @@ private fun VideoControls(
         Row(
             Modifier.align(Alignment.TopCenter).fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .padding(horizontal = 4.dp, vertical = 4.dp),
+                .padding(horizontal = if (tv) TvMarginX - 4.dp else 4.dp, vertical = if (tv) TvMarginY else 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            VIconButton(R.drawable.vlc_ui_chevron_down, "Minimise player", onClose, tint = onVideo)
+            if (!tv) VIconButton(R.drawable.vlc_ui_chevron_down, "Minimise player", onClose, tint = onVideo)
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(ps.title, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (ps.subtitle.isNotEmpty()) Text(ps.subtitle, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -661,6 +804,7 @@ private fun VideoControls(
                 if (subsOn) R.drawable.vlc_subtitles_on else R.drawable.vlc_subtitles,
                 if (subsOn) "Subtitles (on)" else "Subtitles",
                 { onPanel(PanelTab.Subtitles) },
+                Modifier.focusRequester(remote.top).opens(remote, "subtitles"),
                 tint = if (subsOn) Color.Unspecified else onVideo,
                 active = panel == PanelTab.Subtitles,
             )
@@ -668,29 +812,31 @@ private fun VideoControls(
                 R.drawable.vlc_audio_track,
                 if (audioCount > 1) "Audio ($audioCount tracks)" else "Audio",
                 { onPanel(PanelTab.Audio) },
+                Modifier.opens(remote, "audio"),
                 tint = if (audioCount > 1) onVideo else onVideo.copy(alpha = 0.45f),
                 active = panel == PanelTab.Audio,
             )
-            VIconButton(R.drawable.vlc_ui_pip, "Picture-in-picture", onPip, tint = onVideo)
-            VIconButton(R.drawable.vlc_ui_lock, "Lock the screen", onLock, tint = onVideo)
-            VIconButton(if (panel != null) R.drawable.vlc_sidebar_active else R.drawable.vlc_sidebar, "Panel", onTogglePanel, tint = if (panel != null) Color.Unspecified else onVideo, active = panel != null)
+            if (pip) VIconButton(R.drawable.vlc_ui_pip, "Picture-in-picture", onPip, tint = onVideo)
+            if (!tv) VIconButton(R.drawable.vlc_ui_lock, "Lock the screen", onLock, tint = onVideo)
+            VIconButton(if (panel != null) R.drawable.vlc_sidebar_active else R.drawable.vlc_sidebar, "Panel", onTogglePanel, Modifier.opens(remote, "panel"), tint = if (panel != null) Color.Unspecified else onVideo, active = panel != null)
         }
 
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .onGloballyPositioned { onControlsTop(it.boundsInWindow().top) }
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+                .padding(start = if (tv) TvMarginX else 12.dp, end = if (tv) TvMarginX else 12.dp, bottom = if (tv) TvMarginY - 6.dp else 6.dp),
         ) {
-            SeekBar(vm, onSeek = actions::seekTo, onInteract = onInteract, timeColor = Color.White)
-            TransportStrip(vm, actions, onInteract, onSpeed = { onPanel(PanelTab.Playback) }, tint = onVideo)
+            SeekBar(vm, onSeek = actions::seekTo, onInteract = onInteract, timeColor = Color.White, remote = remote, scrub = scrub)
+            if (tv) Spacer(Modifier.height(6.dp)) // room for the focus outline
+            TransportStrip(vm, actions, onInteract, onSpeed = { onPanel(PanelTab.Playback) }, tint = onVideo, speedModifier = Modifier.opens(remote, "speed"))
         }
     }
 }
 
 /** Desktop bottom strip: transport on the left, the speed readout on the right. */
 @Composable
-private fun TransportStrip(vm: AppViewModel, actions: PlayerActions, onInteract: () -> Unit, onSpeed: () -> Unit, tint: Color) {
+private fun TransportStrip(vm: AppViewModel, actions: PlayerActions, onInteract: () -> Unit, onSpeed: () -> Unit, tint: Color, speedModifier: Modifier = Modifier) {
     val ps = vm.player
     val skip = vm.settings.skipSeconds
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -704,7 +850,7 @@ private fun TransportStrip(vm: AppViewModel, actions: PlayerActions, onInteract:
             speedLabel(ps.speed),
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
             color = if (ps.speed != 1f) Vlc.Accent else tint,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp))
+            modifier = speedModifier.tvFocus(6.dp).clip(RoundedCornerShape(6.dp))
                 .background(if (ps.speed != 1f) Vlc.AccentDeep else Color.White.copy(alpha = 0.1f))
                 .clickableNoRipple(onSpeed)
                 .padding(horizontal = 10.dp, vertical = 7.dp),
@@ -725,7 +871,7 @@ private fun SkipButton(seconds: Int, forward: Boolean, tint: Color, onClick: () 
         VIconButton(icon, desc, onClick, tint = tint, size = 24.dp)
         return
     }
-    Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).clickableNoRipple(onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.tvFocus(8.dp).size(44.dp).clip(RoundedCornerShape(8.dp)).clickableNoRipple(onClick), contentAlignment = Alignment.Center) {
         VIcon(R.drawable.vlc_ui_replay, desc, Modifier.graphicsLayer { scaleX = if (forward) -1f else 1f }, tint = tint, size = 28.dp)
         Text("$seconds", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold), color = tint, modifier = Modifier.padding(top = 2.dp))
     }
@@ -733,33 +879,42 @@ private fun SkipButton(seconds: Int, forward: Boolean, tint: Color, onClick: () 
 
 /** Seek bar with the elapsed and remaining time either side and an amber tick for every bookmark. */
 @Composable
-private fun SeekBar(vm: AppViewModel, onSeek: (Long) -> Unit, onInteract: () -> Unit, timeColor: Color) {
+private fun SeekBar(vm: AppViewModel, onSeek: (Long) -> Unit, onInteract: () -> Unit, timeColor: Color, remote: RemoteState? = null, scrub: Long? = null) {
+    val tv = LocalTv.current
     val ps = vm.player
     var dragging by remember { mutableStateOf<Float?>(null) }
     var showRemaining by rememberSaveable { mutableStateOf(true) }
     val duration = ps.durationMs
-    val fraction = dragging ?: if (duration > 0) (ps.positionMs.toFloat() / duration).coerceIn(0f, 1f) else 0f
+    val fraction = dragging ?: if (duration > 0) ((scrub ?: ps.positionMs).toFloat() / duration).coerceIn(0f, 1f) else 0f
     val buffered = if (duration > 0) (ps.bufferedMs.toFloat() / duration).coerceIn(0f, 1f) else 0f
-    val shown = dragging?.let { (it * duration).toLong() } ?: ps.positionMs
+    val shown = dragging?.let { (it * duration).toLong() } ?: scrub ?: ps.positionMs
     val bookmarks = vm.userData.bookmarksFor(ps.mediaId)
 
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(formatTime(shown), style = MaterialTheme.typography.labelMedium, color = if (dragging != null) Vlc.Accent else timeColor, modifier = Modifier.width(56.dp))
+        Text(formatTime(shown), style = MaterialTheme.typography.labelMedium, color = if (dragging != null || scrub != null) Vlc.Accent else timeColor, modifier = Modifier.width(56.dp))
         Box(Modifier.weight(1f)) {
-            VlcSlider(
-                fraction,
-                { dragging = it; onInteract() },
-                Modifier.fillMaxWidth(),
-                buffered = buffered,
-                enabled = duration > 0,
-                onValueChangeFinished = {
-                    dragging?.let { onSeek((it * duration).toLong()) }
-                    dragging = null
-                },
-            )
+            // The player turns arrow keys into jumps and scrubbing, so here the bar only has to hold focus.
+            val arrows = tv || LocalInputModeManager.current.inputMode == InputMode.Keyboard
+            Box(
+                Modifier.fillMaxWidth()
+                    .then(if (remote == null) Modifier else Modifier.tvFocus(6.dp, 1f, trim = if (tv) 0.dp else TouchTrim).focusRequester(remote.bar).onFocusChanged { remote.onBar = it.isFocused }.focusProperties { canFocus = arrows }.focusable())
+                    .padding(horizontal = if (tv) 4.dp else 0.dp)
+            ) {
+                SliderBar(
+                    fraction,
+                    { if (!tv) { dragging = it; onInteract() } },
+                    Modifier.fillMaxWidth().focusProperties { canFocus = false },
+                    buffered = buffered,
+                    enabled = tv || duration > 0,
+                    onValueChangeFinished = {
+                        dragging?.let { onSeek((it * duration).toLong()) }
+                        dragging = null
+                    },
+                )
+            }
             if (duration > 0 && bookmarks.isNotEmpty()) {
                 // The slider insets its track by half the thumb width.
-                Canvas(Modifier.matchParentSize().padding(horizontal = 6.dp)) {
+                Canvas(Modifier.matchParentSize().padding(horizontal = if (tv) 10.dp else 6.dp)) {
                     val y = size.height / 2 - 9.dp.toPx()
                     bookmarks.forEach { b ->
                         val x = size.width * (b.positionMs.toFloat() / duration).coerceIn(0f, 1f)
@@ -773,7 +928,7 @@ private fun SeekBar(vm: AppViewModel, onSeek: (Long) -> Unit, onInteract: () -> 
             style = MaterialTheme.typography.labelMedium,
             color = timeColor.copy(alpha = 0.75f),
             textAlign = TextAlign.End,
-            modifier = Modifier.width(62.dp).clickableNoRipple { showRemaining = !showRemaining },
+            modifier = Modifier.width(62.dp).then(if (tv) Modifier else Modifier.tvFocus(4.dp).clickableNoRipple { showRemaining = !showRemaining }),
         )
     }
 }
@@ -781,7 +936,7 @@ private fun SeekBar(vm: AppViewModel, onSeek: (Long) -> Unit, onInteract: () -> 
 // ---- Audio ----------------------------------------------------------------------------------
 
 @Composable
-private fun AudioStage(vm: AppViewModel, actions: PlayerActions, compact: Boolean, panel: PanelTab?, onClose: () -> Unit, onPanel: (PanelTab) -> Unit) {
+private fun AudioStage(vm: AppViewModel, actions: PlayerActions, compact: Boolean, panel: PanelTab?, remote: RemoteState, scrub: Long?, onClose: () -> Unit, onPanel: (PanelTab) -> Unit) {
     val ps = vm.player
     val embedded = remember(ps.artwork) { ps.artwork?.let { Thumbnails.decodeScaled(it)?.asImageBitmap() } }
     val fromLibrary = rememberThumbnail(vm.entry(ps.mediaId))
@@ -844,7 +999,7 @@ private fun AudioStage(vm: AppViewModel, actions: PlayerActions, compact: Boolea
                 Text(ps.subtitle, style = MaterialTheme.typography.bodyLarge, color = Vlc.Fg2, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(20.dp))
-            SeekBar(vm, actions::seekTo, onInteract = {}, timeColor = Vlc.Fg)
+            SeekBar(vm, actions::seekTo, onInteract = {}, timeColor = Vlc.Fg, remote = remote, scrub = scrub)
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 VIconButton(R.drawable.vlc_ui_shuffle_right, "Shuffle", actions::toggleShuffle, active = ps.shuffle)
@@ -872,10 +1027,77 @@ private fun AudioStage(vm: AppViewModel, actions: PlayerActions, compact: Boolea
     }
 }
 
+/** The song screen for a television: art on the left, everything else beside it, and no keys to spare for a top bar. */
+@Composable
+private fun TvAudioStage(vm: AppViewModel, actions: PlayerActions, remote: RemoteState, panelOpen: Boolean, scrub: Long?, onPanel: (PanelTab) -> Unit) {
+    val ps = vm.player
+    val embedded = remember(ps.artwork) { ps.artwork?.let { Thumbnails.decodeScaled(it)?.asImageBitmap() } }
+    val fromLibrary = rememberThumbnail(vm.entry(ps.mediaId))
+    val art = embedded ?: fromLibrary
+    Box(Modifier.fillMaxSize().background(Vlc.Bg)) {
+        if (art != null) Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur(70.dp).graphicsLayer { alpha = 0.4f })
+        else Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.5f }.background(placeholderBrush(ps.title)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Vlc.Bg.copy(alpha = 0.5f), Vlc.Bg.copy(alpha = 0.85f)))))
+
+        val picture: @Composable (Modifier) -> Unit = { m ->
+            Box(m.clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Vlc.AccentDeep, Vlc.Raised))), contentAlignment = Alignment.Center) {
+                if (art != null) Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                else Cone(Modifier.fillMaxSize(0.4f))
+            }
+        }
+        if (panelOpen) {
+            Column(Modifier.align(Alignment.Center).width(260.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                picture(Modifier.size(220.dp))
+                Spacer(Modifier.height(20.dp))
+                Text(ps.title, style = MaterialTheme.typography.titleLarge, color = Vlc.Fg, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                if (ps.subtitle.isNotEmpty()) Text(ps.subtitle, style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(8.dp))
+                Text("${formatTime(ps.positionMs)} / ${formatTime(ps.durationMs)}", style = MaterialTheme.typography.labelMedium, color = Vlc.Fg2)
+            }
+            return@Box
+        }
+        Row(Modifier.fillMaxSize().padding(horizontal = TvMarginX, vertical = TvMarginY), verticalAlignment = Alignment.CenterVertically) {
+            picture(Modifier.size(272.dp))
+            Spacer(Modifier.width(40.dp))
+            Column(Modifier.weight(1f)) {
+                Text("NOW PLAYING", style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.5.sp), color = Vlc.Accent)
+                Spacer(Modifier.height(8.dp))
+                Text(ps.title, style = MaterialTheme.typography.displaySmall, color = Vlc.Fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (ps.subtitle.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(ps.subtitle, style = MaterialTheme.typography.titleMedium, color = Vlc.Fg2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.height(24.dp))
+                SeekBar(vm, actions::seekTo, onInteract = {}, timeColor = Vlc.Fg, remote = remote, scrub = scrub)
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PlayPill(ps.isPlaying || ps.isBuffering, { actions.togglePlay() }, height = 44.dp)
+                    VIconButton(R.drawable.vlc_previous, "Previous", actions::previous, tint = Vlc.Fg)
+                    VIconButton(R.drawable.vlc_next, "Next", actions::next, tint = Vlc.Fg, enabled = ps.hasNext)
+                    VIconButton(R.drawable.vlc_ui_shuffle_right, "Shuffle", actions::toggleShuffle, active = ps.shuffle)
+                    Box(contentAlignment = Alignment.TopEnd) {
+                        VIconButton(R.drawable.vlc_ui_repeat_right, "Repeat", actions::cycleRepeat, active = ps.repeatMode != Player.REPEAT_MODE_OFF)
+                        if (ps.repeatMode == Player.REPEAT_MODE_ONE) {
+                            Text("1", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold), color = Vlc.OnAccent,
+                                modifier = Modifier.padding(4.dp).size(14.dp).clip(CircleShape).background(Vlc.Accent), textAlign = TextAlign.Center)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AudioShortcut(R.drawable.vlc_ui_speed, speedLabel(ps.speed), ps.speed != 1f, Modifier.weight(1f).opens(remote, "speed")) { onPanel(PanelTab.Playback) }
+                    AudioShortcut(R.drawable.vlc_ui_audio, if (vm.settings.eqEnabled) "EQ on" else "EQ off", vm.settings.eqEnabled, Modifier.weight(1f).opens(remote, "audio")) { onPanel(PanelTab.Audio) }
+                    AudioShortcut(R.drawable.vlc_ui_queue, "${ps.index + 1} of ${ps.queue.size}", false, Modifier.weight(1f).opens(remote, "queue")) { onPanel(PanelTab.Queue) }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun AudioShortcut(@DrawableRes icon: Int, label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.height(40.dp).clip(RoundedCornerShape(6.dp)).background(if (on) Vlc.AccentDeep else Vlc.Raised.copy(alpha = 0.8f)).clickableNoRipple(onClick),
+        modifier.tvFocus(6.dp).height(40.dp).clip(RoundedCornerShape(6.dp)).background(if (on) Vlc.AccentDeep else Vlc.Raised.copy(alpha = 0.8f)).clickableNoRipple(onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1014,7 +1236,10 @@ private class SeekDragState {
     var active by mutableStateOf(false)
     var start by mutableLongStateOf(0)
     var target by mutableLongStateOf(0)
-    fun begin(position: Long) {
+    /** Scrubbed by a held key rather than a finger. */
+    var byKey = false
+    fun begin(position: Long, byKey: Boolean = false) {
+        this.byKey = byKey
         start = position
         target = position
         active = true

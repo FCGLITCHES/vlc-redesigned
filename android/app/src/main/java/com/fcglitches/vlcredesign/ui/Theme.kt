@@ -36,6 +36,8 @@ object Vlc {
     val Fg2 = Color(0xFF969696)
     /** Foreground A3: hints, disabled and tertiary text. */
     val Fg3 = Color(0xFF6B6B6B)
+    /** Small print: A3 in the hand, one step brighter across a room. */
+    val Hint: Color @Composable get() = if (LocalTv.current) Fg2 else Fg3
     /** Icon stroke colour (Foreground A2). */
     val Icon = Color(0xFF8F8F8F)
     val Line = Color(0xFF373737)

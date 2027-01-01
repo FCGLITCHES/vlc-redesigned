@@ -102,7 +102,7 @@ fun BoxScope.DurationBadge(text: String) {
 
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(sidePadding()), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.titleLarge, color = Vlc.Fg)
         Spacer(Modifier.weight(1f))
         trailing()
@@ -116,6 +116,7 @@ fun Pill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
         style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
         color = if (selected) Vlc.Accent else Vlc.Fg2,
         modifier = modifier
+            .tvFocus(6.dp)
             .clip(RoundedCornerShape(6.dp))
             .background(if (selected) Vlc.AccentDeep else Vlc.Raised)
             .clickableNoRipple(onClick)

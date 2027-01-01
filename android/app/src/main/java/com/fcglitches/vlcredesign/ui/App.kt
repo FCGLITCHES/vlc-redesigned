@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,6 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,13 +42,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -58,14 +64,16 @@ import com.fcglitches.vlcredesign.AppViewModel
 import com.fcglitches.vlcredesign.R
 import com.fcglitches.vlcredesign.Route
 import com.fcglitches.vlcredesign.Tab
+import com.fcglitches.vlcredesign.hasFilePicker
 import kotlinx.coroutines.delay
 
-private fun mediaPermissions(): Array<String> = when {
-    Build.VERSION.SDK_INT >= 33 -> arrayOf(
+private fun mediaPermissions(tv: Boolean): Array<String> = when {
+    Build.VERSION.SDK_INT >= 33 -> listOfNotNull(
         Manifest.permission.READ_MEDIA_VIDEO,
         Manifest.permission.READ_MEDIA_AUDIO,
-        Manifest.permission.POST_NOTIFICATIONS,
-    )
+        // A television has no notification shade to show the controls in.
+        Manifest.permission.POST_NOTIFICATIONS.takeIf { !tv },
+    ).toTypedArray()
     else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
 }
 
@@ -78,7 +86,7 @@ private fun hasMediaPermission(context: Context): Boolean {
     return needed.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
 }
 
-private fun Tab.icon(active: Boolean): Int = when (this) {
+internal fun Tab.icon(active: Boolean): Int = when (this) {
     Tab.Home -> if (active) R.drawable.vlc_ui_home_active else R.drawable.vlc_ui_home
     Tab.Videos -> if (active) R.drawable.vlc_ui_videos_active else R.drawable.vlc_ui_videos
     Tab.Music -> if (active) R.drawable.vlc_ui_songs_active else R.drawable.vlc_ui_songs
@@ -90,10 +98,17 @@ private fun Tab.icon(active: Boolean): Int = when (this) {
 fun App(vm: AppViewModel) {
     val context = LocalContext.current
     val ps = vm.player
-    var askedOnce by rememberSaveable { mutableStateOf(false) }
+    val tv = LocalTv.current
+    // When the button asked for access; 0 for the question the app asks by itself on starting.
+    var askedAt by remember { mutableLongStateOf(0L) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        vm.onPermission(hasMediaPermission(context))
+        val granted = hasMediaPermission(context)
+        vm.onPermission(granted)
+        // Refused for good: Android answers at once without asking, so send them to the app's settings page.
+        if (!granted && askedAt > 0 && SystemClock.elapsedRealtime() - askedAt < 1_000) context.startActivity(
+            Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+        )
     }
     val openDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -101,23 +116,16 @@ fun App(vm: AppViewModel) {
             vm.playExternal(uri, null)
         }
     }
-    val openFile = { openDocument.launch(arrayOf("video/*", "audio/*")) }
+    val canOpenFile = !tv || remember { context.hasFilePicker() }
+    val openFile: (() -> Unit)? = if (!canOpenFile) null else { { openDocument.launch(arrayOf("video/*", "audio/*")) } }
     val allowAccess = {
-        if (askedOnce && !hasMediaPermission(context)) {
-            // Denied twice: Android stops showing the prompt, so send them to the app's settings page.
-            context.startActivity(
-                Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-            )
-        } else {
-            askedOnce = true
-            permissionLauncher.launch(mediaPermissions())
-        }
+        askedAt = SystemClock.elapsedRealtime()
+        permissionLauncher.launch(mediaPermissions(tv))
     }
 
     LaunchedEffect(Unit) {
         if (!hasMediaPermission(context)) {
-            askedOnce = true
-            permissionLauncher.launch(mediaPermissions())
+            permissionLauncher.launch(mediaPermissions(tv))
         }
     }
     // Loads the library, and picks up files added (or access granted in system settings) while away.
@@ -141,38 +149,44 @@ fun App(vm: AppViewModel) {
     val canGoBack = vm.stack.isNotEmpty() || vm.tab != Tab.Home || vm.videoFolder.isNotEmpty()
     BackHandler(enabled = !vm.playerOpen && canGoBack) { vm.back() }
 
+    val page = remember { FocusRequester() }
+    val screen: @Composable (PaddingValues) -> Unit = { padding ->
+        val route = vm.stack.lastOrNull()
+        val libraryEmpty = !vm.hasPermission || (vm.libraryLoaded && vm.videos.isEmpty() && vm.songs.isEmpty())
+        when {
+            route != null -> RouteScreen(vm, route, padding)
+            libraryEmpty && vm.tab in setOf(Tab.Videos, Tab.Music) -> EmptyLibrary(
+                padding = padding,
+                needsAccess = !vm.hasPermission,
+                onAllowAccess = allowAccess,
+                onOpenFile = openFile,
+            )
+            else -> when (vm.tab) {
+                Tab.Home -> HomeScreen(vm, padding, needsAccess = !vm.hasPermission, onAllowAccess = allowAccess, onOpenFile = openFile)
+                Tab.Videos -> VideosScreen(vm, padding)
+                Tab.Music -> MusicScreen(vm, padding)
+                Tab.Playlists -> PlaylistsScreen(vm, padding)
+                Tab.Network -> NetworkScreen(vm, padding)
+            }
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(Vlc.Bg)) {
-        Scaffold(
+        // Under the player the TV screens leave the composition, so focus can't wander into them; they come back as they were.
+        if (tv) TvShell(vm, hidden = vm.playerOpen && ps.hasMedia, onOpenFile = openFile, screen = screen)
+        else Scaffold(
             containerColor = Vlc.Bg,
-            topBar = { TopBar(vm, onOpenFile = openFile) },
+            topBar = { Box(Modifier.leadsTo(page, FocusDirection.Down)) { TopBar(vm, onOpenFile = openFile) } },
             bottomBar = {
-                Column(Modifier.background(Vlc.Surface)) {
+                Column(Modifier.leadsTo(page, FocusDirection.Up).background(Vlc.Surface)) {
                     AnimatedVisibility(ps.hasMedia && !vm.playerOpen) {
                         MiniPlayer(vm, onOpen = { vm.playerOpen = true })
                     }
                     BottomNav(vm.tab, vm::selectTab)
                 }
             },
-        ) { padding ->
-            val route = vm.stack.lastOrNull()
-            val libraryEmpty = !vm.hasPermission || (vm.libraryLoaded && vm.videos.isEmpty() && vm.songs.isEmpty())
-            when {
-                route != null -> RouteScreen(vm, route, padding)
-                libraryEmpty && vm.tab in setOf(Tab.Videos, Tab.Music) -> EmptyLibrary(
-                    padding = padding,
-                    needsAccess = !vm.hasPermission,
-                    onAllowAccess = allowAccess,
-                    onOpenFile = openFile,
-                )
-                else -> when (vm.tab) {
-                    Tab.Home -> HomeScreen(vm, padding, needsAccess = !vm.hasPermission, onAllowAccess = allowAccess, onOpenFile = openFile)
-                    Tab.Videos -> VideosScreen(vm, padding)
-                    Tab.Music -> MusicScreen(vm, padding)
-                    Tab.Playlists -> PlaylistsScreen(vm, padding)
-                    Tab.Network -> NetworkScreen(vm, padding)
-                }
-            }
-        }
+        ) { padding -> Box(Modifier.focusRequester(page).focusGroup()) { screen(padding) } }
+
 
         AnimatedVisibility(
             visible = vm.playerOpen && ps.hasMedia,
@@ -189,6 +203,10 @@ fun App(vm: AppViewModel) {
         AppToast(vm, Modifier.align(Alignment.BottomCenter))
     }
 }
+
+/** Pages scroll behind the bars, where the search for the next focus overlooks them; this takes it there by name. */
+private fun Modifier.leadsTo(page: FocusRequester, way: FocusDirection): Modifier =
+    focusProperties { onExit = { if (requestedFocusDirection == way) page.requestFocus(way) } }.focusGroup()
 
 @Composable
 private fun RouteScreen(vm: AppViewModel, route: Route, padding: PaddingValues) {
@@ -218,7 +236,7 @@ private fun routeTitle(vm: AppViewModel, route: Route): String = when (route) {
 }
 
 @Composable
-private fun TopBar(vm: AppViewModel, onOpenFile: () -> Unit) {
+private fun TopBar(vm: AppViewModel, onOpenFile: (() -> Unit)?) {
     val route = vm.stack.lastOrNull()
     var menuOpen by remember { mutableStateOf(false) }
     Row(
@@ -255,15 +273,20 @@ private fun TopBar(vm: AppViewModel, onOpenFile: () -> Unit) {
                 containerColor = Vlc.Raised,
                 shape = RoundedCornerShape(8.dp),
             ) {
-                MenuRow("Open file…", { menuOpen = false; onOpenFile() }, R.drawable.vlc_menu_open_media)
-                MenuRow("Open network stream…", { menuOpen = false; vm.showStreamDialog = true }, R.drawable.vlc_menu_streaming)
-                MenuRow("History", { menuOpen = false; vm.navigate(Route.History) }, R.drawable.vlc_menu_recent)
-                MenuRow("Favorites", { menuOpen = false; vm.navigate(Route.Favorites) }, R.drawable.vlc_menu_favorite)
-                MenuRow("Refresh library", { menuOpen = false; vm.refreshLibrary(); vm.toast("Library refreshed") }, R.drawable.vlc_menu_refresh)
-                MenuRow("Settings", { menuOpen = false; vm.navigate(Route.Settings) }, R.drawable.vlc_menu_settings)
+                MoreRows(vm, onOpenFile) { menuOpen = false }
             }
         }
     }
+}
+
+@Composable
+internal fun MoreRows(vm: AppViewModel, onOpenFile: (() -> Unit)?, close: () -> Unit) {
+    if (onOpenFile != null) MenuRow("Open file…", { close(); onOpenFile() }, R.drawable.vlc_menu_open_media)
+    MenuRow("Open network stream…", { close(); vm.showStreamDialog = true }, R.drawable.vlc_menu_streaming)
+    MenuRow("History", { close(); vm.navigate(Route.History) }, R.drawable.vlc_menu_recent)
+    MenuRow("Favorites", { close(); vm.navigate(Route.Favorites) }, R.drawable.vlc_menu_favorite)
+    MenuRow("Refresh library", { close(); vm.refreshLibrary(); vm.toast("Library refreshed") }, R.drawable.vlc_menu_refresh)
+    MenuRow("Settings", { close(); vm.navigate(Route.Settings) }, R.drawable.vlc_menu_settings)
 }
 
 /** The desktop sidebar as a bottom bar: its icons, orange when active. */
@@ -276,7 +299,7 @@ private fun BottomNav(selected: Tab, onSelect: (Tab) -> Unit) {
         Tab.entries.forEach { tab ->
             val on = tab == selected
             Column(
-                Modifier.weight(1f).clickableNoRipple { onSelect(tab) }.padding(vertical = 6.dp),
+                Modifier.weight(1f).tvFocus(8.dp, inset = true).clickableNoRipple { onSelect(tab) }.padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
@@ -287,24 +310,27 @@ private fun BottomNav(selected: Tab, onSelect: (Tab) -> Unit) {
                     VIcon(tab.icon(on), null, size = 22.dp)
                 }
                 Spacer(Modifier.height(3.dp))
-                Text(tab.label, style = MaterialTheme.typography.labelSmall, color = if (on) Vlc.Accent else Vlc.Fg3, maxLines = 1)
+                Text(tab.label, style = MaterialTheme.typography.labelSmall, color = if (on) Vlc.Accent else Vlc.Hint, maxLines = 1)
             }
         }
     }
 }
 
+/** The bar for what is playing. On TV it is a card of its own, and opening it is one stop beside its buttons. */
 @Composable
-private fun MiniPlayer(vm: AppViewModel, onOpen: () -> Unit) {
+internal fun MiniPlayer(vm: AppViewModel, onOpen: () -> Unit) {
+    val tv = LocalTv.current
     val ps = vm.player
     val controller = vm.controller
     val entry = vm.entry(ps.mediaId)
     val progress = if (ps.durationMs > 0) ps.positionMs.toFloat() / ps.durationMs else 0f
-    Column(Modifier.fillMaxWidth().background(Vlc.Raised2).clickableNoRipple(onOpen)) {
+    Column(Modifier.fillMaxWidth().background(Vlc.Raised2).then(if (tv) Modifier else Modifier.tvFocus(4.dp, inset = true).clickableNoRipple(onOpen))) {
         // Progress strip along the top edge: the seek track in miniature.
         Box(Modifier.fillMaxWidth().height(3.dp).background(Vlc.Raised)) {
             Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp).background(Vlc.Accent))
         }
         Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            RowBody(onOpen, null) {
             Thumb(entry, Modifier.size(width = if (ps.isVideo) 72.dp else 44.dp, height = 44.dp), RoundedCornerShape(6.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -317,6 +343,7 @@ private fun MiniPlayer(vm: AppViewModel, onOpen: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            }
             Spacer(Modifier.width(8.dp))
             PlayPill(playing = ps.isPlaying || ps.isBuffering, onClick = { controller?.let { if (it.isPlaying) it.pause() else it.play() } }, height = 34.dp)
             VIconButton(R.drawable.vlc_next, "Next", onClick = { controller?.seekToNextMediaItem() }, enabled = ps.hasNext, size = 18.dp)
@@ -326,13 +353,14 @@ private fun MiniPlayer(vm: AppViewModel, onOpen: () -> Unit) {
 
 /** The desktop's gray rounded play/pause pill with the dark glyph inside. */
 @Composable
-fun PlayPill(playing: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 40.dp) {
+fun PlayPill(playing: Boolean, onClick: (() -> Unit)?, modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 40.dp) {
     Box(
         modifier
+            .then(if (onClick != null) Modifier.tvFocus(height / 2) else Modifier)
             .size(width = height * 1.5f, height = height)
             .clip(RoundedCornerShape(height / 2))
             .background(Vlc.Pill)
-            .clickableNoRipple(onClick),
+            .then(if (onClick != null) Modifier.clickableNoRipple(onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         VIcon(if (playing) R.drawable.vlc_pause else R.drawable.vlc_play, if (playing) "Pause" else "Play", size = height * 0.55f)
@@ -352,7 +380,7 @@ private fun AppToast(vm: AppViewModel, modifier: Modifier) {
         visible = visible && vm.message != null,
         enter = fadeIn(tween(120)),
         exit = fadeOut(tween(300)),
-        modifier = modifier.navigationBarsPadding().padding(bottom = if (vm.playerOpen) 120.dp else 150.dp, start = 24.dp, end = 24.dp),
+        modifier = modifier.navigationBarsPadding().padding(bottom = if (LocalTv.current) 96.dp else if (vm.playerOpen) 120.dp else 150.dp, start = 24.dp, end = 24.dp),
     ) {
         Text(
             vm.message.orEmpty(),
@@ -367,7 +395,10 @@ private fun AppToast(vm: AppViewModel, modifier: Modifier) {
 }
 
 @Composable
-fun EmptyLibrary(padding: PaddingValues, needsAccess: Boolean, onAllowAccess: () -> Unit, onOpenFile: () -> Unit) {
+fun EmptyLibrary(padding: PaddingValues, needsAccess: Boolean, onAllowAccess: () -> Unit, onOpenFile: (() -> Unit)?) {
+    val tv = LocalTv.current
+    // Full-width buttons suit a hand, not a screen across the room.
+    val button = if (tv) Modifier.width(300.dp) else Modifier.fillMaxWidth()
     Column(
         Modifier.fillMaxSize().padding(padding).padding(horizontal = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -385,17 +416,17 @@ fun EmptyLibrary(padding: PaddingValues, needsAccess: Boolean, onAllowAccess: ()
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            if (needsAccess) "Allow access to videos and music on this device to build your library. Notifications let playback controls stay up while VLC is in the background."
-            else "Videos and music saved on this device show up here automatically. You can also open a single file or a network stream.",
+            if (needsAccess) "Allow access to videos and music on this device to build your library." + if (tv) "" else " Notifications let playback controls stay up while VLC is in the background."
+            else "Videos and music saved on this device show up here automatically. " + (if (onOpenFile != null) "You can also open a single file or a network stream." else "You can also open a network stream."),
             style = MaterialTheme.typography.bodyMedium,
             color = Vlc.Fg2,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(28.dp))
         if (needsAccess) {
-            VlcButton("Allow access", onAllowAccess, Modifier.fillMaxWidth().height(48.dp))
+            VlcButton("Allow access", onAllowAccess, button.height(48.dp), first = true)
             Spacer(Modifier.height(10.dp))
         }
-        VlcButton("Open a file", onOpenFile, Modifier.fillMaxWidth().height(48.dp), primary = false, icon = R.drawable.vlc_menu_open_media)
+        if (onOpenFile != null) VlcButton("Open a file", onOpenFile, button.height(48.dp), primary = false, icon = R.drawable.vlc_menu_open_media)
     }
 }

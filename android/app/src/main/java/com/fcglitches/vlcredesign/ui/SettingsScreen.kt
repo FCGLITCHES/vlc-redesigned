@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
@@ -39,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.fcglitches.vlcredesign.AppViewModel
 import com.fcglitches.vlcredesign.R
 import com.fcglitches.vlcredesign.Settings
+import com.fcglitches.vlcredesign.supportsPip
 import kotlinx.coroutines.launch
 
 private enum class SettingsSection(val label: String, @DrawableRes val icon: Int, val blurb: String) {
@@ -58,35 +61,45 @@ fun SettingsScreen(vm: AppViewModel, padding: PaddingValues) {
     val scope = rememberCoroutineScope()
     val offsets = remember { mutableStateMapOf<SettingsSection, Int>() }
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
-
-    Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-        // Jump strip: every section one tap away instead of a long scroll.
+    val tv = LocalTv.current
+    val context = LocalContext.current
+    val pip = remember { context.supportsPip() }
+    val chip: @Composable (SettingsSection, Modifier) -> Unit = { section, m ->
         Row(
+            m.tvFocus(6.dp, first = section == SettingsSection.Playback).clip(RoundedCornerShape(6.dp)).background(Vlc.Raised)
+                .clickableNoRipple { offsets[section]?.let { y -> scope.launch { scroll.animateScrollTo(y) } } }
+                .padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            VIcon(section.icon, null, tint = Vlc.Fg2, size = 16.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(section.label, style = MaterialTheme.typography.labelLarge, color = Vlc.Fg2)
+        }
+    }
+
+    Row(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+    if (tv) Column(Modifier.padding(start = TvGap, top = 8.dp).width(132.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Three metres away there is width to spare: the sections stay in view beside the settings.
+        Text("Settings", style = MaterialTheme.typography.headlineMedium, color = Vlc.Fg, modifier = Modifier.padding(bottom = 6.dp))
+        SettingsSection.entries.forEach { chip(it, Modifier.fillMaxWidth().onFocusChanged { f -> if (f.isFocused) offsets[it]?.let { y -> scope.launch { scroll.animateScrollTo(y) } } }) }
+    }
+    Column(Modifier.weight(1f).fillMaxHeight()) {
+        // Jump strip: every section one tap away instead of a long scroll.
+        if (!tv) Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SettingsSection.entries.forEach { section ->
-                Row(
-                    Modifier.clip(RoundedCornerShape(6.dp)).background(Vlc.Raised)
-                        .clickableNoRipple { offsets[section]?.let { y -> scope.launch { scroll.animateScrollTo(y) } } }
-                        .padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    VIcon(section.icon, null, tint = Vlc.Fg2, size = 16.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text(section.label, style = MaterialTheme.typography.labelLarge, color = Vlc.Fg2)
-                }
-            }
+            SettingsSection.entries.forEach { chip(it, Modifier) }
         }
 
         Column(
-            Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp)
+            Modifier.weight(1f).verticalScroll(scroll).padding(sidePadding())
                 .padding(bottom = padding.calculateBottomPadding() + 32.dp)
         ) {
             Section(SettingsSection.Playback, offsets) {
                 SettingRow("Resume where you left off", detail = "Videos and long tracks pick up at the last position") { VlcToggle(s.resumePlayback, { s.resumePlayback = it }) }
                 SettingRow("Background play", detail = "Keep playing when you leave the app") { VlcToggle(s.backgroundPlay, { s.backgroundPlay = it }) }
-                SettingRow("Picture-in-picture on leave", detail = "Video shrinks to a floating window") { VlcToggle(s.autoPip, { s.autoPip = it }) }
+                if (pip) SettingRow("Picture-in-picture on leave", detail = "Video shrinks to a floating window") { VlcToggle(s.autoPip, { s.autoPip = it }) }
                 SettingRow("Remember playback speed") { VlcToggle(s.rememberSpeed, { s.rememberSpeed = it }) }
                 SettingRow("Show statistics", detail = "Bitrate, dropped frames and buffer over the video") { VlcToggle(s.showStatistics, { s.showStatistics = it }) }
                 SettingRow("Skip step") {
@@ -96,9 +109,10 @@ fun SettingsScreen(vm: AppViewModel, padding: PaddingValues) {
 
             Section(SettingsSection.Video, offsets) {
                 SettingRow("Default zoom") { Segmented(ZOOMS, s.defaultZoom, { s.defaultZoom = it }, Modifier.width(200.dp)) }
-                SettingRow("Swipe gestures", detail = "Left edge for brightness, right edge for volume, across to seek") { VlcToggle(s.swipeGestures, { s.swipeGestures = it }) }
-                SettingRow("Double-tap to skip", detail = "Tap twice on either side of the picture") { VlcToggle(s.doubleTapSeek, { s.doubleTapSeek = it }) }
-                SettingRow("Rotate with the video", detail = "Landscape for wide videos, portrait for tall ones") { VlcToggle(s.autoRotate, { s.autoRotate = it }) }
+                // No touch on a television, and nothing to rotate.
+                if (!tv) SettingRow("Swipe gestures", detail = "Left edge for brightness, right edge for volume, across to seek") { VlcToggle(s.swipeGestures, { s.swipeGestures = it }) }
+                if (!tv) SettingRow("Double-tap to skip", detail = "Tap twice on either side of the picture") { VlcToggle(s.doubleTapSeek, { s.doubleTapSeek = it }) }
+                if (!tv) SettingRow("Rotate with the video", detail = "Landscape for wide videos, portrait for tall ones") { VlcToggle(s.autoRotate, { s.autoRotate = it }) }
             }
 
             Section(SettingsSection.Audio, offsets) {
@@ -148,7 +162,6 @@ fun SettingsScreen(vm: AppViewModel, padding: PaddingValues) {
             }
 
             Section(SettingsSection.About, offsets) {
-                val context = LocalContext.current
                 val version = remember {
                     runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
                 }
@@ -165,6 +178,8 @@ fun SettingsScreen(vm: AppViewModel, padding: PaddingValues) {
                 }
             }
         }
+    }
+
     }
 
     confirm?.let { (question, action) ->
@@ -189,7 +204,7 @@ private fun Section(section: SettingsSection, offsets: MutableMap<SettingsSectio
             Spacer(Modifier.width(14.dp))
             Column {
                 Text(section.label, style = MaterialTheme.typography.titleLarge, color = Vlc.Fg)
-                if (section.blurb.isNotEmpty()) Text(section.blurb, style = MaterialTheme.typography.bodySmall, color = Vlc.Fg3)
+                if (section.blurb.isNotEmpty()) Text(if (LocalTv.current && section == SettingsSection.Video) "How the picture fills the screen" else section.blurb, style = MaterialTheme.typography.bodySmall, color = Vlc.Hint)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -200,7 +215,7 @@ private fun Section(section: SettingsSection, offsets: MutableMap<SettingsSectio
 @Composable
 private fun Counter(value: Int, label: String, modifier: Modifier) {
     Column(modifier.clip(RoundedCornerShape(8.dp)).background(Vlc.Raised).padding(horizontal = 10.dp, vertical = 12.dp)) {
-        Text("$value", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold), color = if (value > 0) Vlc.Accent else Vlc.Fg3)
+        Text("$value", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold), color = if (value > 0) Vlc.Accent else Vlc.Hint)
         Text(label, style = MaterialTheme.typography.labelSmall, color = Vlc.Fg2)
     }
 }

@@ -141,7 +141,7 @@ fun VideosScreen(vm: AppViewModel, padding: PaddingValues) {
     LazyVerticalGrid(
         columns = if (grid) GridCells.Adaptive(160.dp) else GridCells.Fixed(1),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+        contentPadding = screenPadding(padding),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(if (grid) 18.dp else 10.dp),
     ) {
@@ -152,7 +152,7 @@ fun VideosScreen(vm: AppViewModel, padding: PaddingValues) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Segmented(listOf("All", "Folders"), if (folders) 1 else 0, { s.showFolders = it == 1; vm.videoFolder = "" }, Modifier.width(150.dp))
                     Spacer(Modifier.width(10.dp))
-                    Dropdown(VIDEO_SORTS.map { it.second }, VIDEO_SORTS.indexOfFirst { it.first == s.videoSort }.coerceAtLeast(0), { s.videoSort = VIDEO_SORTS[it].first }, Modifier.weight(1f))
+                    Dropdown(VIDEO_SORTS.map { it.second }, VIDEO_SORTS.indexOfFirst { it.first == s.videoSort }.coerceAtLeast(0), { s.videoSort = VIDEO_SORTS[it].first }, if (LocalTv.current) Modifier.width(220.dp) else Modifier.weight(1f))
                     Spacer(Modifier.width(4.dp))
                     VIconButton(if (grid) R.drawable.vlc_ui_list else R.drawable.vlc_ui_grid, if (grid) "List view" else "Grid view", onClick = { s.videoGrid = !grid })
                 }
@@ -164,7 +164,7 @@ fun VideosScreen(vm: AppViewModel, padding: PaddingValues) {
         }
         if (folders) {
             items(subfolders, key = { "dir:" + it.first }, span = { if (grid) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) { (name, contents) ->
-                FolderTile(name, contents, grid) { vm.videoFolder = if (path.isEmpty()) name else "$path/$name" }
+                FolderTile(name, contents, grid, first = name == subfolders.first().first) { vm.videoFolder = if (path.isEmpty()) name else "$path/$name" }
             }
         }
         itemsIndexed(sorted, key = { _, e -> e.id }) { i, e ->
@@ -172,14 +172,14 @@ fun VideosScreen(vm: AppViewModel, padding: PaddingValues) {
             val progress = if (isWatched) 1f else vm.resumeFor(e.id)?.progress
             val playing = vm.player.mediaId == e.id
             if (grid) {
-                VideoTile(e, progress, playing, isWatched, onClick = { vm.play(sorted, i) }, onMenu = { vm.menu = MenuTarget(e) })
+                VideoTile(e, progress, playing, isWatched, first = i == 0, onClick = { vm.play(sorted, i) }, onMenu = { vm.menu = MenuTarget(e) })
             } else {
-                VideoRow(e, progress, playing, isWatched, onClick = { vm.play(sorted, i) }, onMenu = { vm.menu = MenuTarget(e) })
+                VideoRow(e, progress, playing, isWatched, first = i == 0, onClick = { vm.play(sorted, i) }, onMenu = { vm.menu = MenuTarget(e) })
             }
         }
         if (folders && subfolders.isEmpty() && sorted.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("This folder is empty.", style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg3, modifier = Modifier.padding(vertical = 30.dp))
+                Text("This folder is empty.", style = MaterialTheme.typography.bodyMedium, color = Vlc.Hint, modifier = Modifier.padding(vertical = 30.dp))
             }
         }
     }
@@ -192,27 +192,28 @@ private fun Breadcrumb(path: String, onOpen: (String) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
         VIcon(R.drawable.vlc_ui_folder, null, size = 18.dp)
         Spacer(Modifier.width(8.dp))
-        Text("All folders", style = MaterialTheme.typography.labelLarge, color = Vlc.Accent, modifier = Modifier.clickableNoRipple { onOpen("") })
+        Text("All folders", style = MaterialTheme.typography.labelLarge, color = Vlc.Accent, modifier = Modifier.tvFocus(4.dp).clickableNoRipple { onOpen("") })
         parts.forEachIndexed { i, part ->
-            Text("  ›  ", style = MaterialTheme.typography.labelLarge, color = Vlc.Fg3)
+            Text("  ›  ", style = MaterialTheme.typography.labelLarge, color = Vlc.Hint)
             val last = i == parts.lastIndex
             Text(
                 part,
                 style = MaterialTheme.typography.labelLarge,
                 color = if (last) Vlc.Fg else Vlc.Accent,
-                modifier = if (last) Modifier else Modifier.clickableNoRipple { onOpen(parts.take(i + 1).joinToString("/")) },
+                modifier = if (last) Modifier else Modifier.tvFocus(4.dp).clickableNoRipple { onOpen(parts.take(i + 1).joinToString("/")) },
             )
         }
     }
 }
 
 @Composable
-private fun FolderTile(name: String, contents: List<MediaEntry>, grid: Boolean, onClick: () -> Unit) {
+private fun FolderTile(name: String, contents: List<MediaEntry>, grid: Boolean, first: Boolean, onClick: () -> Unit) {
+    val focus = rememberFocusFrame()
     val meta = "${count(contents.size, "video")} · ${formatSize(contents.sumOf { it.sizeBytes })}"
     if (grid) {
-        Column(Modifier.clickableNoRipple(onClick)) {
+        Column(Modifier.tvItem(focus, first = first).clickableNoRipple(onClick)) {
             // A stack of two frames behind the folder glyph says "several videos in here".
-            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+            Box(Modifier.tvRing(focus, 10.dp).fillMaxWidth().aspectRatio(16f / 9f)) {
                 Box(Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp).clip(RoundedCornerShape(10.dp)).background(Vlc.Raised))
                 Thumb(contents.first(), Modifier.fillMaxSize().padding(top = 6.dp), RoundedCornerShape(10.dp)) {
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
@@ -221,11 +222,11 @@ private fun FolderTile(name: String, contents: List<MediaEntry>, grid: Boolean, 
             }
             Spacer(Modifier.height(8.dp))
             Text(name, style = MaterialTheme.typography.titleSmall, color = Vlc.Fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(meta, style = MaterialTheme.typography.bodySmall, color = Vlc.Fg3, maxLines = 1)
+            Text(meta, style = MaterialTheme.typography.bodySmall, color = Vlc.Hint, maxLines = 1)
         }
     } else {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Vlc.Surface).clickableNoRipple(onClick).padding(10.dp),
+            Modifier.fillMaxWidth().tvItem(focus, 1.01f, first).tvRing(focus).clip(RoundedCornerShape(8.dp)).background(Vlc.Surface).clickableNoRipple(onClick).padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(width = 112.dp, height = 63.dp).clip(RoundedCornerShape(6.dp)).background(Vlc.AccentDeep), contentAlignment = Alignment.Center) {
@@ -234,16 +235,17 @@ private fun FolderTile(name: String, contents: List<MediaEntry>, grid: Boolean, 
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleSmall, color = Vlc.Fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(meta, style = MaterialTheme.typography.bodySmall, color = Vlc.Fg3)
+                Text(meta, style = MaterialTheme.typography.bodySmall, color = Vlc.Hint)
             }
         }
     }
 }
 
 @Composable
-private fun VideoTile(entry: MediaEntry, progress: Float?, playing: Boolean, watched: Boolean, onClick: () -> Unit, onMenu: () -> Unit) {
-    Column(Modifier.pressable(onClick, onMenu).alpha(if (watched && !playing) 0.6f else 1f)) {
-        Thumb(entry, Modifier.fillMaxWidth().aspectRatio(16f / 9f), RoundedCornerShape(10.dp)) {
+private fun VideoTile(entry: MediaEntry, progress: Float?, playing: Boolean, watched: Boolean, first: Boolean, onClick: () -> Unit, onMenu: () -> Unit) {
+    val focus = rememberFocusFrame()
+    Column(Modifier.tvItem(focus, first = first).pressable(onClick, onMenu).alpha(if (watched && !playing && !focus.focused) 0.6f else 1f)) {
+        Thumb(entry, Modifier.tvRing(focus, 10.dp).fillMaxWidth().aspectRatio(16f / 9f), RoundedCornerShape(10.dp)) {
             if (entry.durationMs > 0) DurationBadge(formatTime(entry.durationMs))
             entry.resolutionLabel?.let { ResolutionChip(it, Modifier.align(Alignment.TopEnd)) }
             if (playing) NowPlayingMark(Modifier.align(Alignment.Center))
@@ -251,20 +253,19 @@ private fun VideoTile(entry: MediaEntry, progress: Float?, playing: Boolean, wat
         }
         Spacer(Modifier.height(8.dp))
         Text(entry.title, style = MaterialTheme.typography.titleSmall, color = if (playing) Vlc.Accent else Vlc.Fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(entry.folder, style = MaterialTheme.typography.bodySmall, color = Vlc.Fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(entry.folder, style = MaterialTheme.typography.bodySmall, color = Vlc.Hint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun VideoRow(entry: MediaEntry, progress: Float?, playing: Boolean, watched: Boolean, onClick: () -> Unit, onMenu: () -> Unit) {
+private fun VideoRow(entry: MediaEntry, progress: Float?, playing: Boolean, watched: Boolean, first: Boolean, onClick: () -> Unit, onMenu: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-            .background(if (playing) Vlc.AccentDeep else Color.Transparent)
-            .pressable(onClick, onMenu)
+        Modifier.fillMaxWidth().rowBackground(playing).rowPress(onClick, onMenu)
             .padding(6.dp)
             .alpha(if (watched && !playing) 0.6f else 1f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        RowBody(onClick, onMenu, first) {
         Thumb(entry, Modifier.size(width = 128.dp, height = 72.dp), RoundedCornerShape(6.dp)) {
             if (playing) NowPlayingMark(Modifier.align(Alignment.Center))
             progress?.let { WatchProgress(it) }
@@ -277,10 +278,11 @@ private fun VideoRow(entry: MediaEntry, progress: Float?, playing: Boolean, watc
                 listOfNotNull(formatTime(entry.durationMs).takeIf { entry.durationMs > 0 }, entry.resolutionLabel, formatSize(entry.sizeBytes).takeIf { entry.sizeBytes > 0 })
                     .joinToString("  ·  "),
                 style = MaterialTheme.typography.bodySmall,
-                color = Vlc.Fg3,
+                color = Vlc.Hint,
                 maxLines = 1,
             )
-            if (entry.folder.isNotEmpty()) Text(entry.folder, style = MaterialTheme.typography.bodySmall, color = Vlc.Fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (entry.folder.isNotEmpty()) Text(entry.folder, style = MaterialTheme.typography.bodySmall, color = Vlc.Hint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         }
         VIconButton(R.drawable.vlc_more, "More", onClick = onMenu, size = 18.dp)
     }
@@ -335,17 +337,18 @@ fun MusicScreen(vm: AppViewModel, padding: PaddingValues) {
     val artists = remember(vm.songs) { vm.songs.groupBy { it.artist.ifEmpty { "Unknown artist" } }.toList().sortedBy { it.first.lowercase() } }
     val genres = remember(vm.songs) { vm.songs.groupBy { it.genre.ifEmpty { "Unknown genre" } }.toList().sortedBy { it.first.lowercase() } }
     val totalMs = remember(vm.songs) { vm.songs.sumOf { it.durationMs } }
+    val tv = LocalTv.current
 
     val columns = when (view) {
         MusicView.Songs -> GridCells.Fixed(1)
-        MusicView.Albums -> GridCells.Adaptive(150.dp)
+        MusicView.Albums -> if (tv) GridCells.Fixed(4) else GridCells.Adaptive(150.dp)
         MusicView.Artists -> GridCells.Adaptive(104.dp)
-        MusicView.Genres -> GridCells.Adaptive(150.dp)
+        MusicView.Genres -> if (tv) GridCells.Fixed(4) else GridCells.Adaptive(150.dp)
     }
     LazyVerticalGrid(
         columns = columns,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+        contentPadding = screenPadding(padding),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(if (view == MusicView.Songs) 4.dp else 20.dp),
     ) {
@@ -358,13 +361,23 @@ fun MusicScreen(vm: AppViewModel, padding: PaddingValues) {
                 }
                 if (view == MusicView.Songs) {
                     Spacer(Modifier.height(16.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        VlcButton("Play all", { vm.play(songs) }, Modifier.weight(1f), icon = R.drawable.vlc_menu_play)
-                        Spacer(Modifier.width(8.dp))
-                        VlcButton("Shuffle", { vm.play(songs, songs.indices.random(), shuffle = true) }, Modifier.weight(1f), primary = false, icon = R.drawable.vlc_menu_shuffle)
+                    val sort: @Composable (Modifier) -> Unit = { m ->
+                        Dropdown(SONG_SORTS.map { "Sort: " + it.second }, SONG_SORTS.indexOfFirst { it.first == s.songSort }.coerceAtLeast(0), { s.songSort = SONG_SORTS[it].first }, m)
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Dropdown(SONG_SORTS.map { "Sort: " + it.second }, SONG_SORTS.indexOfFirst { it.first == s.songSort }.coerceAtLeast(0), { s.songSort = SONG_SORTS[it].first }, Modifier.fillMaxWidth())
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val button = if (tv) Modifier else Modifier.weight(1f)
+                        VlcButton("Play all", { vm.play(songs) }, button, icon = R.drawable.vlc_menu_play)
+                        Spacer(Modifier.width(if (tv) 12.dp else 8.dp))
+                        VlcButton("Shuffle", { vm.play(songs, songs.indices.random(), shuffle = true) }, button, primary = false, icon = R.drawable.vlc_menu_shuffle)
+                        if (tv) {
+                            Spacer(Modifier.width(12.dp))
+                            sort(Modifier.width(240.dp))
+                        }
+                    }
+                    if (!tv) {
+                        Spacer(Modifier.height(10.dp))
+                        sort(Modifier.fillMaxWidth())
+                    }
                     Spacer(Modifier.height(8.dp))
                 }
             }
@@ -389,6 +402,7 @@ private fun LazyGridScope.songItems(vm: AppViewModel, songs: List<MediaEntry>, n
         SongRow(
             e,
             current = vm.player.mediaId == e.id,
+            first = i == 0,
             number = if (numbered) (e.track.takeIf { it > 0 }?.rem(1000) ?: (i + 1)) else null,
             onClick = { vm.play(songs, i) },
             onMenu = { vm.menu = MenuTarget(e) },
@@ -397,20 +411,18 @@ private fun LazyGridScope.songItems(vm: AppViewModel, songs: List<MediaEntry>, n
 }
 
 @Composable
-fun SongRow(entry: MediaEntry, current: Boolean, number: Int? = null, onClick: () -> Unit, onMenu: () -> Unit) {
+fun SongRow(entry: MediaEntry, current: Boolean, first: Boolean = false, number: Int? = null, onClick: () -> Unit, onMenu: () -> Unit) {
     Row(
         Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (current) Vlc.AccentDeep else Color.Transparent)
-            .pressable(onClick, onMenu)
+            .fillMaxWidth().rowBackground(current).rowPress(onClick, onMenu)
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        RowBody(onClick, onMenu, first) {
         if (number != null) {
             Box(Modifier.width(34.dp), contentAlignment = Alignment.Center) {
                 if (current) VIcon(R.drawable.vlc_ui_music, "Now playing", tint = Vlc.Accent, size = 18.dp)
-                else Text("$number", style = MaterialTheme.typography.titleSmall, color = Vlc.Fg3)
+                else Text("$number", style = MaterialTheme.typography.titleSmall, color = Vlc.Hint)
             }
         } else {
             Thumb(entry, Modifier.size(48.dp), RoundedCornerShape(6.dp)) {
@@ -433,15 +445,17 @@ fun SongRow(entry: MediaEntry, current: Boolean, number: Int? = null, onClick: (
             )
         }
         Spacer(Modifier.width(10.dp))
-        Text(formatTime(entry.durationMs), style = MaterialTheme.typography.labelMedium, color = Vlc.Fg3)
+        Text(formatTime(entry.durationMs), style = MaterialTheme.typography.labelMedium, color = Vlc.Hint)
+        }
         VIconButton(R.drawable.vlc_more, "More", onClick = onMenu, size = 18.dp)
     }
 }
 
 @Composable
 private fun AlbumSquareTile(album: Album, onClick: () -> Unit) {
-    Column(Modifier.clickableNoRipple(onClick)) {
-        Thumb(album.tracks.first(), Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(10.dp))
+    val focus = rememberFocusFrame()
+    Column(Modifier.tvItem(focus).clickableNoRipple(onClick)) {
+        Thumb(album.tracks.first(), Modifier.tvRing(focus, 10.dp).fillMaxWidth().aspectRatio(1f), RoundedCornerShape(10.dp))
         Spacer(Modifier.height(8.dp))
         Text(album.name, style = MaterialTheme.typography.titleSmall, color = Vlc.Fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text("${album.artist} · ${count(album.tracks.size, "song")}", style = MaterialTheme.typography.bodySmall, color = Vlc.Fg2, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -450,13 +464,14 @@ private fun AlbumSquareTile(album: Album, onClick: () -> Unit) {
 
 @Composable
 private fun ArtistBubble(artist: String, meta: String, onClick: () -> Unit) {
-    Column(Modifier.clickableNoRipple(onClick), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape).background(placeholderBrush(artist)), contentAlignment = Alignment.Center) {
+    val focus = rememberFocusFrame()
+    Column(Modifier.tvItem(focus).clickableNoRipple(onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.tvRing(focus, 200.dp).fillMaxWidth().aspectRatio(1f).clip(CircleShape).background(placeholderBrush(artist)), contentAlignment = Alignment.Center) {
             Text(initials(artist), style = MaterialTheme.typography.headlineMedium, color = Color.White.copy(alpha = 0.85f))
         }
         Spacer(Modifier.height(10.dp))
         Text(artist, style = MaterialTheme.typography.titleSmall, color = Vlc.Fg, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        Text(meta, style = MaterialTheme.typography.bodySmall, color = Vlc.Fg3)
+        Text(meta, style = MaterialTheme.typography.bodySmall, color = Vlc.Hint)
     }
 }
 
@@ -464,7 +479,7 @@ private fun ArtistBubble(artist: String, meta: String, onClick: () -> Unit) {
 @Composable
 private fun GenreTile(genre: String, tracks: List<MediaEntry>, onClick: () -> Unit) {
     Box(
-        Modifier.fillMaxWidth().aspectRatio(1.6f).clip(RoundedCornerShape(10.dp)).background(placeholderBrush(genre + "genre")).clickableNoRipple(onClick)
+        Modifier.fillMaxWidth().aspectRatio(1.6f).tvFocus(10.dp).clip(RoundedCornerShape(10.dp)).background(placeholderBrush(genre + "genre")).clickableNoRipple(onClick)
             .padding(14.dp),
     ) {
         VIcon(R.drawable.vlc_ui_genre, null, Modifier.align(Alignment.TopEnd), tint = Color.White.copy(alpha = 0.35f), size = 26.dp)
@@ -496,7 +511,7 @@ private fun DetailHeader(art: @Composable () -> Unit, kicker: String, title: Str
         }
         Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            VlcButton("Play", onPlay, Modifier.weight(1f), icon = R.drawable.vlc_menu_play)
+            VlcButton("Play", onPlay, Modifier.weight(1f), icon = R.drawable.vlc_menu_play, first = true)
             Spacer(Modifier.width(8.dp))
             VlcButton("Shuffle", onShuffle, Modifier.weight(1f), primary = false, icon = R.drawable.vlc_menu_shuffle)
             Spacer(Modifier.width(4.dp))
@@ -518,7 +533,7 @@ private fun TrackListScreen(
     LazyVerticalGrid(
         columns = GridCells.Fixed(1),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+        contentPadding = screenPadding(padding),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         item(key = "header") { header() }
@@ -611,7 +626,7 @@ fun GenreScreen(vm: AppViewModel, name: String, padding: PaddingValues) {
 @Composable
 fun Missing(padding: PaddingValues, text: String) {
     Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg3, textAlign = TextAlign.Center)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = Vlc.Hint, textAlign = TextAlign.Center)
     }
 }
 

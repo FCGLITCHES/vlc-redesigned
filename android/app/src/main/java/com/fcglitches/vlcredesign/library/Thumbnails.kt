@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -26,6 +27,8 @@ import java.util.Collections
 object Thumbnails {
     private const val WIDTH = 480
     private const val HEIGHT = 270
+    private const val GRID = 24
+    private const val DARK = 32f
 
     private val cache = object : LruCache<String, ImageBitmap>(40 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
@@ -42,7 +45,7 @@ object Thumbnails {
         if (entry.id in missing) return null
         return gate.withPermit {
             withContext(Dispatchers.IO) {
-                val bitmap = fromMediaStore(context, entry.uri)
+                val bitmap = fromMediaStore(context, entry.uri)?.takeUnless { entry.isVideo && isNearlyBlack(it) }
                     ?: fromAlbumArt(context, entry)
                     ?: fromRetriever(context, entry)
                 bitmap?.asImageBitmap()?.also { cache.put(entry.id, it) } ?: run {
@@ -72,7 +75,7 @@ object Thumbnails {
         return try {
             retriever.setDataSource(context, entry.uri)
             if (entry.isVideo) {
-                retriever.getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let(::scaleDown)
+                videoFrame(retriever)
             } else {
                 retriever.embeddedPicture?.let(::decodeScaled)
             }
@@ -81,6 +84,34 @@ object Thumbnails {
         } finally {
             runCatching { retriever.release() }
         }
+    }
+
+    /**
+     * Films often open on black or fade in, so look further in until a frame shows something. The last try is kept
+     * even when it is dark too: then the film really is.
+     */
+    private fun videoFrame(retriever: MediaMetadataRetriever): Bitmap? {
+        val durationUs = (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0) * 1000
+        val times = if (durationUs <= 0) listOf(1_000_000L) else listOf(1_000_000L, durationUs / 10, durationUs / 4, durationUs / 2)
+        var best: Bitmap? = null
+        for (time in times.distinct()) {
+            val frame = retriever.getFrameAtTime(time, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let(::scaleDown) ?: continue
+            best = frame
+            if (!isNearlyBlack(frame)) break
+        }
+        return best
+    }
+
+    /** Samples a coarse grid: nearly black means hardly a point brighter than a dark grey. */
+    private fun isNearlyBlack(source: Bitmap): Boolean {
+        // Hardware bitmaps can't be read pixel by pixel.
+        val bitmap = if (source.config == Bitmap.Config.HARDWARE) source.copy(Bitmap.Config.ARGB_8888, false) ?: return false else source
+        var lit = 0
+        for (y in 0 until GRID) for (x in 0 until GRID) {
+            val c = bitmap.getPixel((x * 2 + 1) * bitmap.width / (GRID * 2), (y * 2 + 1) * bitmap.height / (GRID * 2))
+            if (Color.red(c) * 0.3f + Color.green(c) * 0.59f + Color.blue(c) * 0.11f > DARK) lit++
+        }
+        return lit < GRID * GRID * 0.03f
     }
 
     fun decodeScaled(bytes: ByteArray): Bitmap? {

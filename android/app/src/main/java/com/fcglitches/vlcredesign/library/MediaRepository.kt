@@ -38,17 +38,17 @@ data class MediaEntry(
 
     fun toRef() = MediaRef(id, title, isVideo, if (isVideo) folder else artist.ifEmpty { subtitle }, isStream)
 
-    /** "4K", "1080p" etc. from the shorter side, so portrait clips label the same way. */
+    /** "4K", "1080p" etc. from the shorter side, so portrait clips label the same way; a film cut to cinema width counts as the 16:9 it came from. */
     val resolutionLabel: String?
         get() {
-            val short = minOf(width, height)
+            val lines = maxOf(minOf(width, height), maxOf(width, height) * 9 / 16)
             return when {
-                short <= 0 -> null
-                short >= 2160 -> "4K"
-                short >= 1440 -> "1440p"
-                short >= 1080 -> "1080p"
-                short >= 720 -> "720p"
-                else -> "${short}p"
+                minOf(width, height) <= 0 -> null
+                lines >= 2160 -> "4K"
+                lines >= 1440 -> "1440p"
+                lines >= 1080 -> "1080p"
+                lines >= 720 -> "720p"
+                else -> "${lines}p"
             }
         }
 

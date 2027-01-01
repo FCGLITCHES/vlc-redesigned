@@ -46,7 +46,7 @@ import com.fcglitches.vlcredesign.playback.ResumeStore
 private const val NEW_WINDOW_SEC = 7 * 24 * 3600L
 
 @Composable
-fun HomeScreen(vm: AppViewModel, padding: PaddingValues, needsAccess: Boolean, onAllowAccess: () -> Unit, onOpenFile: () -> Unit) {
+fun HomeScreen(vm: AppViewModel, padding: PaddingValues, needsAccess: Boolean, onAllowAccess: () -> Unit, onOpenFile: (() -> Unit)?) {
     val watching = remember(vm.resumeEntries, vm.videos, vm.missing) {
         vm.resumeEntries.filter { it.id !in vm.missing }.mapNotNull { r -> vm.entry(r.id)?.takeIf { it.isVideo }?.let { it to r } }
     }
@@ -68,6 +68,9 @@ fun HomeScreen(vm: AppViewModel, padding: PaddingValues, needsAccess: Boolean, o
         EmptyLibrary(padding, needsAccess, onAllowAccess, onOpenFile)
         return
     }
+
+    // Rows that arrive one by one would leave focus on a tile that has meanwhile moved off the screen.
+    if (LocalTv.current && !needsAccess && !vm.libraryLoaded) return
 
     // A resume row appearing above the fold would otherwise keep the old anchor and land half off-screen.
     val listState = rememberSaveable(watching.isNotEmpty(), listening.isNotEmpty(), saver = LazyListState.Saver) {
@@ -92,7 +95,7 @@ fun HomeScreen(vm: AppViewModel, padding: PaddingValues, needsAccess: Boolean, o
                     ResumeHero(entry, resume, onPlay = { vm.play(listOf(entry)) }, onMenu = { menu(entry) })
                     if (watching.size > 1) {
                         Spacer(Modifier.height(16.dp))
-                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LazyRow(contentPadding = sidePadding(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(watching.drop(1), key = { it.first.id }) { (e, r) ->
                                 ResumeTile(e, r, onPlay = { vm.play(listOf(e)) }, onMenu = { menu(e) })
                             }
@@ -107,11 +110,12 @@ fun HomeScreen(vm: AppViewModel, padding: PaddingValues, needsAccess: Boolean, o
                 Column {
                     SectionHeader("Continue listening")
                     Spacer(Modifier.height(14.dp))
-                    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    LazyRow(contentPadding = sidePadding(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(listening, key = { it.first.id }) { (e, r) ->
                             ListeningTile(
                                 e, r,
                                 playing = vm.player.mediaId == e.id && vm.player.isPlaying,
+                                first = e == listening.first().first,
                                 onPlay = {
                                     val queue = vm.songs.filter { it.album == e.album && e.album.isNotEmpty() }.ifEmpty { listOf(e) }
                                     vm.play(queue, queue.indexOf(e).coerceAtLeast(0))
@@ -129,9 +133,9 @@ fun HomeScreen(vm: AppViewModel, padding: PaddingValues, needsAccess: Boolean, o
                 Column {
                     SectionHeader("Recently played") { SeeAll("History") { vm.navigate(Route.History) } }
                     Spacer(Modifier.height(14.dp))
-                    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyRow(contentPadding = sidePadding(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(recentlyPlayed, key = { "p" + it.id }) { e ->
-                            PlayedTile(e, playing = vm.player.mediaId == e.id, resume = vm.resumeFor(e.id), onPlay = { vm.play(listOf(e)) }) {
+                            PlayedTile(e, playing = vm.player.mediaId == e.id, resume = vm.resumeFor(e.id), first = e == recentlyPlayed.first(), onPlay = { vm.play(listOf(e)) }) {
                                 vm.menu = MenuTarget(e, fromHistory = true)
                             }
                         }
@@ -145,13 +149,14 @@ fun HomeScreen(vm: AppViewModel, padding: PaddingValues, needsAccess: Boolean, o
                 Column {
                     SectionHeader("Recently added") { SeeAll("All videos") { vm.selectTab(Tab.Videos) } }
                     Spacer(Modifier.height(14.dp))
-                    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyRow(contentPadding = sidePadding(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(recentVideos, key = { it.id }) { e ->
                             RecentTile(
                                 e,
                                 isNew = nowSec - e.dateAddedSec < NEW_WINDOW_SEC,
                                 watched = e.id in vm.userData.watched,
                                 resume = vm.resumeFor(e.id),
+                                first = e == recentVideos.first(),
                                 onPlay = { vm.play(recentVideos, recentVideos.indexOf(e)) },
                                 onMenu = { menu(e) },
                             )
@@ -167,7 +172,7 @@ fun HomeScreen(vm: AppViewModel, padding: PaddingValues, needsAccess: Boolean, o
                 Column {
                     SectionHeader("Favorites") { SeeAll("See all") { vm.navigate(Route.Favorites) } }
                     Spacer(Modifier.height(14.dp))
-                    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    LazyRow(contentPadding = sidePadding(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(entries, key = { "f" + it.id }) { e ->
                             AlbumSquare(
                                 e, e.title, if (e.isVideo) e.folder else e.artist, side = 120,
@@ -185,7 +190,7 @@ fun HomeScreen(vm: AppViewModel, padding: PaddingValues, needsAccess: Boolean, o
                 Column {
                     SectionHeader("Playlists") { SeeAll("All playlists") { vm.selectTab(Tab.Playlists) } }
                     Spacer(Modifier.height(14.dp))
-                    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    LazyRow(contentPadding = sidePadding(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(playlists, key = { it.id }) { p ->
                             PlaylistCover(vm, p, side = 120) { vm.navigate(Route.PlaylistDetail(p.id)) }
                         }
@@ -199,9 +204,9 @@ fun HomeScreen(vm: AppViewModel, padding: PaddingValues, needsAccess: Boolean, o
                 Column {
                     SectionHeader("New music") { SeeAll("All music") { vm.selectTab(Tab.Music) } }
                     Spacer(Modifier.height(14.dp))
-                    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    LazyRow(contentPadding = sidePadding(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(recentSongs, key = { it.id }) { e ->
-                            AlbumSquare(e, title = e.title, subtitle = e.artist, side = 128, onLongClick = { menu(e) }) {
+                            AlbumSquare(e, title = e.title, subtitle = e.artist, side = 128, first = e == recentSongs.first(), onLongClick = { menu(e) }) {
                                 vm.play(recentSongs, recentSongs.indexOf(e))
                             }
                         }
@@ -215,7 +220,7 @@ fun HomeScreen(vm: AppViewModel, padding: PaddingValues, needsAccess: Boolean, o
 @Composable
 private fun AccessBanner(onAllowAccess: () -> Unit) {
     Row(
-        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Vlc.AccentDeep)
+        Modifier.padding(sidePadding()).fillMaxWidth().tvFocus(10.dp, 1.01f, first = true).clip(RoundedCornerShape(10.dp)).background(Vlc.AccentDeep)
             .clickableNoRipple(onAllowAccess).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -236,21 +241,25 @@ fun SeeAll(label: String, onClick: () -> Unit) {
         label,
         style = MaterialTheme.typography.labelLarge,
         color = Vlc.Accent,
-        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickableNoRipple(onClick).padding(horizontal = 8.dp, vertical = 4.dp),
+        modifier = Modifier.tvFocus(6.dp).clip(RoundedCornerShape(6.dp)).clickableNoRipple(onClick).padding(horizontal = 8.dp, vertical = 4.dp),
     )
 }
 
 /** The most recent unfinished video, shown big with how much is left and a play button. */
 @Composable
 private fun ResumeHero(entry: MediaEntry, resume: ResumeStore.Entry, onPlay: () -> Unit, onMenu: () -> Unit) {
+    val tv = LocalTv.current
     Thumb(
         entry,
-        Modifier.padding(horizontal = 20.dp).fillMaxWidth().aspectRatio(16f / 9f).pressable(onPlay, onMenu),
+        Modifier.padding(sidePadding()).fillMaxWidth()
+            // A full-width 16:9 frame would fill a television screen on its own.
+            .then(if (tv) Modifier.height(224.dp) else Modifier.aspectRatio(16f / 9f))
+            .tvFocus(14.dp, 1.01f, first = true).pressable(onPlay, onMenu),
         RoundedCornerShape(14.dp),
     ) {
         Box(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))
+                Brush.verticalGradient(0.2f to Color.Transparent, 0.6f to Color.Black.copy(alpha = 0.5f), 1f to Color.Black.copy(alpha = 0.85f))
             )
         )
         Row(
@@ -261,7 +270,8 @@ private fun ResumeHero(entry: MediaEntry, resume: ResumeStore.Entry, onPlay: () 
                 Text(
                     "${formatTime(resume.positionMs)}  ·  ${formatLeft(resume.remainingMs)}".uppercase(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = Vlc.Accent,
+                    // Not accent: that disappears on a bright picture.
+                    color = Color.White.copy(alpha = 0.85f),
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(entry.title, style = MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -271,15 +281,16 @@ private fun ResumeHero(entry: MediaEntry, resume: ResumeStore.Entry, onPlay: () 
                 }
             }
             Spacer(Modifier.width(12.dp))
-            PlayPill(playing = false, onClick = onPlay, height = 44.dp)
+            PlayPill(playing = false, onClick = onPlay.takeIf { !tv }, height = 44.dp)
         }
     }
 }
 
 @Composable
 private fun ResumeTile(entry: MediaEntry, resume: ResumeStore.Entry, onPlay: () -> Unit, onMenu: () -> Unit) {
-    Column(Modifier.width(200.dp).pressable(onPlay, onMenu)) {
-        Thumb(entry, Modifier.fillMaxWidth().aspectRatio(16f / 9f), RoundedCornerShape(10.dp)) {
+    val focus = rememberFocusFrame()
+    Column(Modifier.width(200.dp).tvItem(focus).pressable(onPlay, onMenu)) {
+        Thumb(entry, Modifier.tvRing(focus, 10.dp).fillMaxWidth().aspectRatio(16f / 9f), RoundedCornerShape(10.dp)) {
             WatchProgress(resume.progress)
         }
         Spacer(Modifier.height(8.dp))
@@ -290,9 +301,10 @@ private fun ResumeTile(entry: MediaEntry, resume: ResumeStore.Entry, onPlay: () 
 
 /** Album art with a progress ring badge: listening progress reads at a glance without a bar. */
 @Composable
-private fun ListeningTile(entry: MediaEntry, resume: ResumeStore.Entry, playing: Boolean, onPlay: () -> Unit, onMenu: () -> Unit) {
-    Column(Modifier.width(132.dp).pressable(onPlay, onMenu)) {
-        Thumb(entry, Modifier.size(132.dp), RoundedCornerShape(12.dp)) {
+private fun ListeningTile(entry: MediaEntry, resume: ResumeStore.Entry, playing: Boolean, first: Boolean, onPlay: () -> Unit, onMenu: () -> Unit) {
+    val focus = rememberFocusFrame()
+    Column(Modifier.width(132.dp).tvItem(focus, first = first).pressable(onPlay, onMenu)) {
+        Thumb(entry, Modifier.tvRing(focus, 12.dp).size(132.dp), RoundedCornerShape(12.dp)) {
             Box(
                 Modifier.align(Alignment.BottomEnd).padding(8.dp).size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.72f)),
                 contentAlignment = Alignment.Center,
@@ -317,12 +329,13 @@ private fun ListeningTile(entry: MediaEntry, resume: ResumeStore.Entry, playing:
 
 /** History entry: video frame for videos, square art for songs and streams, so the row reads by type. */
 @Composable
-private fun PlayedTile(entry: MediaEntry, playing: Boolean, resume: ResumeStore.Entry?, onPlay: () -> Unit, onMenu: () -> Unit) {
+private fun PlayedTile(entry: MediaEntry, playing: Boolean, resume: ResumeStore.Entry?, first: Boolean, onPlay: () -> Unit, onMenu: () -> Unit) {
     val video = entry.isVideo
-    Column(Modifier.width(if (video) 168.dp else 104.dp).pressable(onPlay, onMenu)) {
+    val focus = rememberFocusFrame()
+    Column(Modifier.width(if (video) 168.dp else 104.dp).tvItem(focus, first = first).pressable(onPlay, onMenu)) {
         Thumb(
             entry,
-            if (video) Modifier.fillMaxWidth().aspectRatio(16f / 9f) else Modifier.size(104.dp, 94.5.dp),
+            Modifier.tvRing(focus, 10.dp).then(if (video) Modifier.fillMaxWidth().aspectRatio(16f / 9f) else Modifier.size(104.dp, 94.5.dp)),
             RoundedCornerShape(10.dp),
         ) {
             if (entry.isStream) {
@@ -340,9 +353,10 @@ private fun PlayedTile(entry: MediaEntry, playing: Boolean, resume: ResumeStore.
 }
 
 @Composable
-private fun RecentTile(entry: MediaEntry, isNew: Boolean, watched: Boolean, resume: ResumeStore.Entry?, onPlay: () -> Unit, onMenu: () -> Unit) {
-    Column(Modifier.width(168.dp).pressable(onPlay, onMenu)) {
-        Thumb(entry, Modifier.fillMaxWidth().aspectRatio(16f / 9f), RoundedCornerShape(10.dp)) {
+private fun RecentTile(entry: MediaEntry, isNew: Boolean, watched: Boolean, resume: ResumeStore.Entry?, first: Boolean, onPlay: () -> Unit, onMenu: () -> Unit) {
+    val focus = rememberFocusFrame()
+    Column(Modifier.width(168.dp).tvItem(focus, first = first).pressable(onPlay, onMenu)) {
+        Thumb(entry, Modifier.tvRing(focus, 10.dp).fillMaxWidth().aspectRatio(16f / 9f), RoundedCornerShape(10.dp)) {
             if (isNew && !watched) {
                 Text(
                     "NEW",
@@ -359,7 +373,7 @@ private fun RecentTile(entry: MediaEntry, isNew: Boolean, watched: Boolean, resu
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(entry.title, style = MaterialTheme.typography.titleSmall, color = if (watched) Vlc.Fg3 else Vlc.Fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(entry.title, style = MaterialTheme.typography.titleSmall, color = if (watched) Vlc.Hint else Vlc.Fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(entry.folder, style = MaterialTheme.typography.bodySmall, color = Vlc.Fg2, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -372,11 +386,13 @@ fun AlbumSquare(
     side: Int,
     modifier: Modifier = Modifier,
     badge: Int? = null,
+    first: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    Column(modifier.width(side.dp).pressable(onClick, onLongClick)) {
-        Thumb(entry, Modifier.size(side.dp), RoundedCornerShape(10.dp)) {
+    val focus = rememberFocusFrame()
+    Column(modifier.width(side.dp).tvItem(focus, first = first).pressable(onClick, onLongClick)) {
+        Thumb(entry, Modifier.tvRing(focus, 10.dp).size(side.dp), RoundedCornerShape(10.dp)) {
             if (badge != null) VIcon(badge, null, Modifier.align(Alignment.TopEnd).padding(7.dp), size = 16.dp)
         }
         Spacer(Modifier.height(8.dp))
@@ -388,8 +404,9 @@ fun AlbumSquare(
 /** Playlist art: a 2×2 mosaic of its first items, or the playlist glyph on amber when empty. */
 @Composable
 fun PlaylistCover(vm: AppViewModel, playlist: Playlist, side: Int, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
-    Column(modifier.width(side.dp).pressable(onClick, onLongClick)) {
-        PlaylistMosaic(vm, playlist, Modifier.size(side.dp))
+    val focus = rememberFocusFrame()
+    Column(modifier.width(side.dp).tvItem(focus).pressable(onClick, onLongClick)) {
+        PlaylistMosaic(vm, playlist, Modifier.tvRing(focus, 10.dp).size(side.dp))
         Spacer(Modifier.height(8.dp))
         Text(playlist.name, style = MaterialTheme.typography.titleSmall, color = Vlc.Fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(

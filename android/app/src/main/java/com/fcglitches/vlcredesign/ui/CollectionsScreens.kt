@@ -64,16 +64,15 @@ fun MediaRow(
     leading: (@Composable () -> Unit)? = null,
     meta: String? = null,
     trailing: (@Composable () -> Unit)? = null,
+    first: Boolean = false,
 ) {
     Row(
         Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (current) Vlc.AccentDeep else Color.Transparent)
-            .pressable(onClick, onMenu)
+            .fillMaxWidth().rowBackground(current).rowPress(onClick, onMenu)
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        RowBody(onClick, onMenu, first) {
         leading?.invoke()
         Thumb(entry, if (entry.isVideo) Modifier.size(width = 86.dp, height = 48.dp) else Modifier.size(48.dp), RoundedCornerShape(6.dp)) {
             if (entry.isStream) {
@@ -90,15 +89,15 @@ fun MediaRow(
             Text(line, style = MaterialTheme.typography.bodySmall, color = Vlc.Fg2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
-        if (trailing != null) trailing() else {
-            if (entry.durationMs > 0) Text(formatTime(entry.durationMs), style = MaterialTheme.typography.labelMedium, color = Vlc.Fg3)
-            VIconButton(R.drawable.vlc_more, "More", onClick = onMenu, size = 18.dp)
+        if (trailing == null && entry.durationMs > 0) Text(formatTime(entry.durationMs), style = MaterialTheme.typography.labelMedium, color = Vlc.Hint)
         }
+        if (trailing != null) trailing() else VIconButton(R.drawable.vlc_more, "More", onClick = onMenu, size = 18.dp)
     }
 }
 
-private fun listPadding(padding: PaddingValues) =
-    PaddingValues(start = 20.dp, end = 20.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp)
+/** How the long-press menu is reached, for hints. */
+@Composable
+private fun holdOn(what: String) = if (LocalTv.current) "hold OK on $what" else "long-press $what"
 
 // ---- Playlists ----------------------------------------------------------------------------
 
@@ -112,9 +111,9 @@ fun PlaylistsScreen(vm: AppViewModel, padding: PaddingValues) {
     val favorites = vm.userData.favorites
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(150.dp),
+        columns = if (LocalTv.current) GridCells.Fixed(4) else GridCells.Adaptive(150.dp),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = listPadding(padding),
+        contentPadding = screenPadding(padding),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
@@ -129,8 +128,9 @@ fun PlaylistsScreen(vm: AppViewModel, padding: PaddingValues) {
         }
         item(key = "fav") {
             // Favorites as an amber field with the heart, apart from the art-covered playlists.
-            Column(Modifier.clickableNoRipple { vm.navigate(Route.Favorites) }) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(Vlc.AccentDeep), contentAlignment = Alignment.Center) {
+            val focus = rememberFocusFrame()
+            Column(Modifier.tvItem(focus, first = true).clickableNoRipple { vm.navigate(Route.Favorites) }) {
+                Box(Modifier.tvRing(focus, 10.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(Vlc.AccentDeep), contentAlignment = Alignment.Center) {
                     VIcon(R.drawable.vlc_ui_favorite_active, null, size = 46.dp)
                     Text(
                         "${favorites.size}",
@@ -152,8 +152,8 @@ fun PlaylistsScreen(vm: AppViewModel, padding: PaddingValues) {
         if (playlists.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
-                    "Create a playlist here, or long-press any video or song and choose \"Add to playlist\".",
-                    style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg3,
+                    "Create a playlist here, or ${holdOn("any video or song")} and choose \"Add to playlist\".",
+                    style = MaterialTheme.typography.bodyMedium, color = Vlc.Hint,
                 )
             }
         }
@@ -209,7 +209,7 @@ fun PlaylistDetailScreen(vm: AppViewModel, id: String, padding: PaddingValues) {
     var deleting by remember { mutableStateOf(false) }
     val entries = remember(playlist.items, vm.videos, vm.songs) { playlist.items.map(vm::resolve) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding(padding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = screenPadding(padding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item(key = "header") {
             Column {
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -228,7 +228,7 @@ fun PlaylistDetailScreen(vm: AppViewModel, id: String, padding: PaddingValues) {
                 }
                 Spacer(Modifier.height(18.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    VlcButton("Play", { vm.play(entries) }, Modifier.weight(1f), icon = R.drawable.vlc_menu_play)
+                    VlcButton("Play", { vm.play(entries) }, Modifier.weight(1f), icon = R.drawable.vlc_menu_play, first = true)
                     Spacer(Modifier.width(8.dp))
                     VlcButton("Shuffle", { if (entries.isNotEmpty()) vm.play(entries, entries.indices.random(), shuffle = true) }, Modifier.weight(1f), primary = false, icon = R.drawable.vlc_menu_shuffle)
                     Spacer(Modifier.width(4.dp))
@@ -237,7 +237,7 @@ fun PlaylistDetailScreen(vm: AppViewModel, id: String, padding: PaddingValues) {
                 }
                 if (edit) {
                     Spacer(Modifier.height(10.dp))
-                    Text("Move items with the arrows, remove with ×. Tap the pencil when you're done.", style = MaterialTheme.typography.bodySmall, color = Vlc.Fg3)
+                    Text("Move items with the arrows, remove with ×. ${if (LocalTv.current) "Press" else "Tap"} the pencil when you're done.", style = MaterialTheme.typography.bodySmall, color = Vlc.Hint)
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -258,7 +258,7 @@ fun PlaylistDetailScreen(vm: AppViewModel, id: String, padding: PaddingValues) {
             )
         }
         if (entries.isEmpty()) item {
-            Text("Empty. Long-press any video or song and choose \"Add to playlist\".", style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg3, modifier = Modifier.padding(vertical = 20.dp))
+            Text("Empty. ${holdOn("any video or song").replaceFirstChar(Char::uppercase)} and choose \"Add to playlist\".", style = MaterialTheme.typography.bodyMedium, color = Vlc.Hint, modifier = Modifier.padding(vertical = 20.dp))
         }
     }
 
@@ -291,7 +291,7 @@ fun PlaylistDetailScreen(vm: AppViewModel, id: String, padding: PaddingValues) {
 fun FavoritesScreen(vm: AppViewModel, padding: PaddingValues) {
     val favorites = vm.userData.favorites
     val entries = remember(favorites, vm.videos, vm.songs) { favorites.map(vm::resolve) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding(padding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = screenPadding(padding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item(key = "header") {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -303,7 +303,7 @@ fun FavoritesScreen(vm: AppViewModel, padding: PaddingValues) {
                 }
                 Spacer(Modifier.height(16.dp))
                 if (entries.isNotEmpty()) Row {
-                    VlcButton("Play", { vm.play(entries) }, Modifier.weight(1f), icon = R.drawable.vlc_menu_play)
+                    VlcButton("Play", { vm.play(entries) }, Modifier.weight(1f), icon = R.drawable.vlc_menu_play, first = true)
                     Spacer(Modifier.width(8.dp))
                     VlcButton("Shuffle", { vm.play(entries, entries.indices.random(), shuffle = true) }, Modifier.weight(1f), primary = false, icon = R.drawable.vlc_menu_shuffle)
                 }
@@ -316,7 +316,7 @@ fun FavoritesScreen(vm: AppViewModel, padding: PaddingValues) {
             })
         }
         if (entries.isEmpty()) item {
-            Text("Long-press anything and choose \"Add to Favorites\" to keep it here.", style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg3)
+            Text("${holdOn("anything").replaceFirstChar(Char::uppercase)} and choose \"Favorite\" to keep it here.", style = MaterialTheme.typography.bodyMedium, color = Vlc.Hint)
         }
     }
 }
@@ -345,7 +345,7 @@ fun HistoryScreen(vm: AppViewModel, padding: PaddingValues) {
     val groups = remember(history) { history.groupBy { dayLabel(it.lastPlayed) }.toList() }
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding(padding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = screenPadding(padding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item(key = "header") {
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) { LibraryTitle("History", if (history.size == 1) "1 item" else "${history.size} items") }
@@ -361,7 +361,7 @@ fun HistoryScreen(vm: AppViewModel, padding: PaddingValues) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // Time on a rail: the day reads as a timeline rather than a ruled list.
                     Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(timeFormat.format(Date(h.lastPlayed)), style = MaterialTheme.typography.labelSmall, color = Vlc.Fg3)
+                        Text(timeFormat.format(Date(h.lastPlayed)), style = MaterialTheme.typography.labelSmall, color = Vlc.Hint)
                         Spacer(Modifier.height(4.dp))
                         Box(Modifier.size(6.dp).clip(CircleShape).background(if (vm.player.mediaId == e.id) Vlc.Accent else Vlc.Line))
                     }
@@ -370,6 +370,7 @@ fun HistoryScreen(vm: AppViewModel, padding: PaddingValues) {
                             e, vm.player.mediaId == e.id,
                             onClick = { vm.play(listOf(e)) },
                             onMenu = { vm.menu = MenuTarget(e, fromHistory = true) },
+                            first = h == history.first(),
                             meta = listOf(
                                 if (e.isVideo) e.folder else e.artist,
                                 if (h.plays > 1) "played ${h.plays}×" else "",
@@ -381,7 +382,7 @@ fun HistoryScreen(vm: AppViewModel, padding: PaddingValues) {
             }
         }
         if (history.isEmpty()) item {
-            Text("Things you play show up here.", style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg3, modifier = Modifier.padding(top = 20.dp))
+            Text("Things you play show up here.", style = MaterialTheme.typography.bodyMedium, color = Vlc.Hint, modifier = Modifier.padding(top = 20.dp))
         }
     }
 
@@ -414,10 +415,16 @@ fun SearchScreen(vm: AppViewModel, padding: PaddingValues) {
     }
     val playlists = vm.userData.playlists.filter { q.isNotEmpty() && q in it.name.lowercase() }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding(padding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = screenPadding(padding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item(key = "field") {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Vlc.Raised).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                VIcon(R.drawable.vlc_ui_search, null, size = 18.dp)
+            // On TV the field stands alone, so its focus outline has room.
+            val tv = LocalTv.current
+            if (tv) {
+                LibraryTitle("Search", "Everything in your library")
+                Spacer(Modifier.height(16.dp))
+            }
+            Row(if (tv) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Vlc.Raised).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!tv) VIcon(R.drawable.vlc_ui_search, null, size = 18.dp)
                 VlcTextField(query, { query = it }, "Search videos, music and playlists", Modifier.weight(1f).focusRequester(focus))
                 if (query.isNotEmpty()) VIconButton(R.drawable.vlc_close, "Clear", onClick = { query = "" }, size = 14.dp)
             }
@@ -425,19 +432,20 @@ fun SearchScreen(vm: AppViewModel, padding: PaddingValues) {
         }
         if (q.isEmpty()) return@LazyColumn
         if (videos.isEmpty() && songs.isEmpty() && albums.isEmpty() && artists.isEmpty() && playlists.isEmpty()) {
-            item { Text("Nothing matches \"$query\".", style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg3, modifier = Modifier.padding(top = 24.dp)) }
+            item { Text("Nothing matches \"$query\".", style = MaterialTheme.typography.bodyMedium, color = Vlc.Hint, modifier = Modifier.padding(top = 24.dp)) }
         }
         if (artists.isNotEmpty() || albums.isNotEmpty() || playlists.isNotEmpty()) item(key = "shelves") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 10.dp)) {
                 items(playlists, key = { "p" + it.id }) { p -> PlaylistCover(vm, p, side = 104) { vm.navigate(Route.PlaylistDetail(p.id)) } }
                 items(artists, key = { "a$it" }) { a ->
-                    Column(Modifier.width(96.dp).clickableNoRipple { vm.navigate(Route.Artist(a)) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(96.dp).clip(CircleShape).background(placeholderBrush(a)), contentAlignment = Alignment.Center) {
+                    val focus = rememberFocusFrame()
+                    Column(Modifier.width(96.dp).tvItem(focus).clickableNoRipple { vm.navigate(Route.Artist(a)) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.tvRing(focus, 48.dp).size(96.dp).clip(CircleShape).background(placeholderBrush(a)), contentAlignment = Alignment.Center) {
                             VIcon(R.drawable.vlc_ui_artist, null, tint = Color.White.copy(alpha = 0.8f), size = 30.dp)
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(a, style = MaterialTheme.typography.titleSmall, color = Vlc.Fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Artist", style = MaterialTheme.typography.bodySmall, color = Vlc.Fg3)
+                        Text("Artist", style = MaterialTheme.typography.bodySmall, color = Vlc.Hint)
                     }
                 }
                 items(albums, key = { "al" + it.name }) { a ->

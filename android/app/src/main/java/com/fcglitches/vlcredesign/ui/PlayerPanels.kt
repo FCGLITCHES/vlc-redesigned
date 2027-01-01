@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +60,8 @@ import androidx.media3.session.MediaController
 import com.fcglitches.vlcredesign.AppViewModel
 import com.fcglitches.vlcredesign.R
 import com.fcglitches.vlcredesign.Settings
+import com.fcglitches.vlcredesign.hasFilePicker
+import com.fcglitches.vlcredesign.supportsPip
 import com.fcglitches.vlcredesign.playback.PlaybackService
 import com.fcglitches.vlcredesign.playback.SleepTimer
 import kotlinx.coroutines.delay
@@ -199,10 +202,11 @@ fun PlayerPanel(
     modifier: Modifier = Modifier,
 ) {
     val controller = vm.controller ?: return
-    Column(modifier.background(Vlc.Surface)) {
+    val tv = LocalTv.current
+    TvFocusScope(modifier = modifier.background(Vlc.Surface), propagateMinConstraints = true) { Column(if (tv) Modifier.padding(start = 8.dp, top = TvMarginY - 8.dp, end = TvMarginX - 18.dp) else Modifier) {
         Row(verticalAlignment = Alignment.Top) {
             PanelTabs(tabs.map { it.label to it.icon }, tabs.indexOf(selected), { onSelect(tabs[it]) }, Modifier.weight(1f))
-            VIconButton(R.drawable.vlc_close, "Close panel", onClick = onClose, size = 14.dp)
+            if (!tv) VIconButton(R.drawable.vlc_close, "Close panel", onClick = onClose, size = 14.dp)
         }
         if (selected == PanelTab.Queue) {
             QueuePanel(vm, controller, onSeek, Modifier.weight(1f))
@@ -219,7 +223,7 @@ fun PlayerPanel(
                 PanelTab.Queue -> Unit
             }
         }
-    }
+    } }
 }
 
 // ---- Playback -----------------------------------------------------------------------------
@@ -236,7 +240,7 @@ private fun ColumnScope.PlaybackPanel(vm: AppViewModel, controller: MediaControl
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(speedLabel(speed), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = if (speed != 1f) Vlc.Accent else Vlc.Fg, modifier = Modifier.width(70.dp))
         VlcSlider(
-            speed, { speed = (it * 20).roundToInt() / 20f }, Modifier.weight(1f), valueRange = 0.25f..2f,
+            speed, { speed = (it * 20).roundToInt() / 20f }, Modifier.weight(1f), valueRange = 0.25f..2f, keyStep = 0.05f,
             onValueChangeFinished = { controller.setPlaybackSpeed(speed) },
         )
     }
@@ -324,6 +328,8 @@ fun SleepTimerControl() {
 
 @Composable
 private fun ColumnScope.VideoPanel(adjust: VideoAdjust, onSnapshot: () -> Unit, onPip: () -> Unit) {
+    val context = LocalContext.current
+    val pip = remember { context.supportsPip() }
     PanelSection("Display")
     SettingRow("Zoom") { Segmented(ZOOMS, adjust.zoom, { adjust.zoom = it; adjust.aspect = 0 }, Modifier.width(200.dp)) }
     SettingRow("Aspect ratio") { Dropdown(ASPECTS.map { it.first }, adjust.aspect, { adjust.aspect = it }, Modifier.width(140.dp)) }
@@ -344,7 +350,7 @@ private fun ColumnScope.VideoPanel(adjust: VideoAdjust, onSnapshot: () -> Unit, 
     PanelSection("Capture")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         VlcButton("Snapshot", onSnapshot, Modifier.weight(1f), primary = false, icon = R.drawable.vlc_ui_snapshot)
-        VlcButton("Picture-in-picture", onPip, Modifier.weight(1.3f), primary = false, icon = R.drawable.vlc_ui_pip)
+        if (pip) VlcButton("Picture-in-picture", onPip, Modifier.weight(1.3f), primary = false, icon = R.drawable.vlc_ui_pip)
     }
 }
 
@@ -353,7 +359,7 @@ private fun AdjustSlider(label: String, value: Float, onChange: (Float) -> Unit)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg2, modifier = Modifier.width(96.dp))
         VlcSlider(value, { onChange(if (kotlin.math.abs(it - 1f) < 0.04f) 1f else it) }, Modifier.weight(1f), valueRange = 0f..2f)
-        Text("${(value * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium, color = if (value != 1f) Vlc.Accent else Vlc.Fg3, modifier = Modifier.width(48.dp).padding(start = 8.dp))
+        Text("${(value * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium, color = if (value != 1f) Vlc.Accent else Vlc.Hint, modifier = Modifier.width(48.dp).padding(start = 8.dp))
     }
 }
 
@@ -387,7 +393,7 @@ private fun TrackList(vm: AppViewModel, controller: MediaController, type: Int) 
         if (n == 0) {
             Text(
                 if (isText) "No subtitle tracks in this file." else "No audio tracks found.",
-                style = MaterialTheme.typography.bodySmall, color = Vlc.Fg3, modifier = Modifier.padding(12.dp),
+                style = MaterialTheme.typography.bodySmall, color = Vlc.Hint, modifier = Modifier.padding(12.dp),
             )
         }
     }
@@ -417,7 +423,7 @@ fun ColumnScope.AudioEffectsControls(s: Settings) {
     PanelSection("Equalizer")
     SettingRow("Enable") { VlcToggle(s.eqEnabled, { s.eqEnabled = it; apply() }) }
     if (info == null) {
-        Text("The equalizer appears here while something is playing.", style = MaterialTheme.typography.bodySmall, color = Vlc.Fg3)
+        Text("The equalizer appears here while something is playing.", style = MaterialTheme.typography.bodySmall, color = Vlc.Hint)
     } else {
         SettingRow("Preset") {
             Dropdown(info.presets + "Custom", if (s.eqPreset < 0) info.presets.size else s.eqPreset, {
@@ -427,12 +433,28 @@ fun ColumnScope.AudioEffectsControls(s: Settings) {
         }
         var levels by remember(s.eqPreset, info) { mutableStateOf(effects.bandLevels()) }
         Spacer(Modifier.height(6.dp))
+        // A remote moves left and right along a level, so there the bands lie down.
+        if (LocalTv.current) info.bandFrequenciesHz.forEachIndexed { i, hz ->
+            val level = levels.getOrElse(i) { 0 }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (hz >= 1000) "${hz / 1000} kHz" else "$hz Hz", style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg2, modifier = Modifier.width(72.dp))
+                VlcSlider(
+                    level.toFloat(),
+                    { f ->
+                        levels = levels.toMutableList().also { l -> if (i < l.size) l[i] = f.roundToInt() }
+                        effects.setBand(i, f.roundToInt())
+                    },
+                    Modifier.weight(1f), valueRange = info.minLevel.toFloat()..info.maxLevel.toFloat(), keyStep = 100f, enabled = s.eqEnabled,
+                )
+                Text("${if (level > 0) "+" else ""}${level / 100} dB", style = MaterialTheme.typography.labelMedium, color = if (level != 0) Vlc.Accent else Vlc.Hint, modifier = Modifier.width(56.dp).padding(start = 8.dp))
+            }
+        } else
         // Bands as a row of vertical faders, like a mixing desk.
         Row(Modifier.fillMaxWidth().height(170.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             info.bandFrequenciesHz.forEachIndexed { i, hz ->
                 val level = levels.getOrElse(i) { 0 }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${if (level > 0) "+" else ""}${level / 100}", style = MaterialTheme.typography.labelSmall, color = if (level != 0) Vlc.Accent else Vlc.Fg3)
+                    Text("${if (level > 0) "+" else ""}${level / 100}", style = MaterialTheme.typography.labelSmall, color = if (level != 0) Vlc.Accent else Vlc.Hint)
                     Fader(
                         value = (level - info.minLevel).toFloat() / (info.maxLevel - info.minLevel),
                         enabled = s.eqEnabled,
@@ -460,7 +482,7 @@ private fun EffectSlider(name: String, value: Int, max: Int, label: (Int) -> Str
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(name, style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg2, modifier = Modifier.width(104.dp))
         VlcSlider(v, { v = it }, Modifier.weight(1f), valueRange = 0f..max.toFloat(), onValueChangeFinished = { onChange(v.roundToInt()) })
-        Text(if (v < 1f) "Off" else label(v.roundToInt()), style = MaterialTheme.typography.labelMedium, color = if (v >= 1f) Vlc.Accent else Vlc.Fg3, modifier = Modifier.width(56.dp).padding(start = 8.dp))
+        Text(if (v < 1f) "Off" else label(v.roundToInt()), style = MaterialTheme.typography.labelMedium, color = if (v >= 1f) Vlc.Accent else Vlc.Hint, modifier = Modifier.width(56.dp).padding(start = 8.dp))
     }
 }
 
@@ -483,7 +505,7 @@ private fun Fader(value: Float, enabled: Boolean, modifier: Modifier, onChange: 
         Box(Modifier.align(Alignment.TopCenter).padding(top = top).width(6.dp).height(bottom - top).background(if (enabled) Vlc.AccentDeep else Vlc.Line2))
         Box(
             Modifier.align(Alignment.TopCenter).padding(top = (capY - 4.dp).coerceIn(0.dp, h - 8.dp)).size(width = 22.dp, height = 8.dp)
-                .clip(RoundedCornerShape(2.dp)).background(if (enabled) Vlc.Accent else Vlc.Fg3)
+                .clip(RoundedCornerShape(2.dp)).background(if (enabled) Vlc.Accent else Vlc.Hint)
         )
     }
 }
@@ -503,10 +525,12 @@ private fun Modifier.faderInput(enabled: Boolean, onChange: (Float) -> Unit): Mo
 
 @Composable
 private fun ColumnScope.SubtitlePanel(vm: AppViewModel, controller: MediaController, onAddSubtitle: () -> Unit) {
+    val context = LocalContext.current
+    val canPick = !LocalTv.current || remember { context.hasFilePicker() }
     PanelSection("Track")
     TrackList(vm, controller, C.TRACK_TYPE_TEXT)
-    Spacer(Modifier.height(10.dp))
-    VlcButton("Add subtitle file…", onAddSubtitle, Modifier.fillMaxWidth(), primary = false, icon = R.drawable.vlc_ui_add)
+    if (canPick) Spacer(Modifier.height(10.dp))
+    if (canPick) VlcButton("Add subtitle file…", onAddSubtitle, Modifier.fillMaxWidth(), primary = false, icon = R.drawable.vlc_ui_add)
     SubtitleStyleControls(vm)
 }
 
@@ -519,7 +543,7 @@ fun ColumnScope.SubtitleStyleControls(vm: AppViewModel) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Size", style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg2, modifier = Modifier.width(96.dp))
         VlcSlider(scale, { scale = it }, Modifier.weight(1f), valueRange = 0.5f..2.5f, onValueChangeFinished = { s.subtitleScale = scale })
-        Text("${(scale * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium, color = Vlc.Fg3, modifier = Modifier.width(48.dp).padding(start = 8.dp))
+        Text("${(scale * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium, color = Vlc.Hint, modifier = Modifier.width(48.dp).padding(start = 8.dp))
     }
     Spacer(Modifier.height(10.dp))
     Text("Colour", style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg2)
@@ -528,7 +552,7 @@ fun ColumnScope.SubtitleStyleControls(vm: AppViewModel) {
         SUBTITLE_COLORS.forEach { (argb, name) ->
             val on = s.subtitleColor == argb
             Box(
-                Modifier.size(36.dp).clip(CircleShape)
+                Modifier.tvFocus(18.dp).size(36.dp).clip(CircleShape)
                     .border(2.dp, if (on) Vlc.Accent else Color.Transparent, CircleShape)
                     .padding(4.dp).clip(CircleShape).background(Color(argb))
                     .clickableNoRipple { s.subtitleColor = argb },
@@ -570,6 +594,7 @@ fun ColumnScope.SubtitleStyleControls(vm: AppViewModel) {
 @Composable
 private fun QueuePanel(vm: AppViewModel, controller: MediaController, onSeek: (Long) -> Unit, modifier: Modifier) {
     val ps = vm.player
+    val tv = LocalTv.current
     val bookmarks = vm.userData.bookmarksFor(ps.mediaId)
     LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp)) {
         item(key = "bh") {
@@ -579,13 +604,14 @@ private fun QueuePanel(vm: AppViewModel, controller: MediaController, onSeek: (L
             }
         }
         if (bookmarks.isEmpty()) item(key = "bnone") {
-            Text("Bookmark moments to jump back to them.", style = MaterialTheme.typography.bodySmall, color = Vlc.Fg3, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
+            Text("Bookmark moments to jump back to them.", style = MaterialTheme.typography.bodySmall, color = Vlc.Hint, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
         }
         itemsIndexed(bookmarks, key = { _, b -> "b${b.positionMs}" }) { _, b ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickableNoRipple { onSeek(b.positionMs) }.padding(horizontal = 6.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).then(if (tv) Modifier else Modifier.tvFocus(6.dp, inset = true).clickableNoRipple { onSeek(b.positionMs) }).padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                RowBody({ onSeek(b.positionMs) }, null) {
                 Text(
                     formatTime(b.positionMs),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -594,13 +620,14 @@ private fun QueuePanel(vm: AppViewModel, controller: MediaController, onSeek: (L
                 )
                 Spacer(Modifier.width(12.dp))
                 Text(b.label, style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg, modifier = Modifier.weight(1f))
+                }
                 VIconButton(R.drawable.vlc_close, "Remove bookmark", onClick = { ps.mediaId?.let { vm.userData.removeBookmark(it, b) } }, size = 12.dp)
             }
         }
         item(key = "qh") {
             Row(Modifier.padding(start = 6.dp, top = 22.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Up next", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = Vlc.Fg, modifier = Modifier.weight(1f))
-                Text("${ps.index + 1} of ${ps.queue.size}", style = MaterialTheme.typography.labelMedium, color = Vlc.Fg3)
+                Text("${ps.index + 1} of ${ps.queue.size}", style = MaterialTheme.typography.labelMedium, color = Vlc.Hint)
             }
         }
         itemsIndexed(ps.queue, key = { i, item -> "q$i:${item.mediaId}" }) { i, item ->
@@ -608,16 +635,18 @@ private fun QueuePanel(vm: AppViewModel, controller: MediaController, onSeek: (L
             val entry = vm.entry(item.mediaId)
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(if (current) Vlc.AccentDeep else Color.Transparent)
-                    .clickableNoRipple { controller.seekTo(i, 0); controller.play() }
+                    .then(if (tv) Modifier else Modifier.tvFocus(6.dp, inset = true).clickableNoRipple { controller.seekTo(i, 0); controller.play() })
                     .padding(horizontal = 6.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = if (current) Vlc.Accent else Vlc.Fg3, modifier = Modifier.width(28.dp))
+                RowBody({ controller.seekTo(i, 0); controller.play() }, null) {
+                Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = if (current) Vlc.Accent else Vlc.Hint, modifier = Modifier.width(28.dp))
                 Thumb(entry, if (entry?.isVideo == true) Modifier.size(64.dp, 36.dp) else Modifier.size(36.dp), RoundedCornerShape(4.dp))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(item.mediaMetadata.title?.toString().orEmpty(), style = MaterialTheme.typography.bodyMedium, color = if (current) Vlc.Accent else Vlc.Fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    item.mediaMetadata.artist?.let { Text(it.toString(), style = MaterialTheme.typography.bodySmall, color = Vlc.Fg3, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    item.mediaMetadata.artist?.let { Text(it.toString(), style = MaterialTheme.typography.bodySmall, color = Vlc.Hint, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
                 }
                 if (!current) VIconButton(R.drawable.vlc_close, "Remove from queue", onClick = { controller.removeMediaItem(i) }, size = 12.dp)
             }

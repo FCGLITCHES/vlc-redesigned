@@ -79,7 +79,7 @@ fun MediaMenu(vm: AppViewModel, target: MenuTarget) {
         if (!e.isVideo && e.artist.isNotEmpty() && !e.isStream) {
             MenuRow("Go to artist", { close(); vm.navigate(Route.Artist(e.artist)) }, R.drawable.vlc_ui_artist, detail = e.artist)
         }
-        MenuRow("Share", { close(); share(context, e) }, R.drawable.vlc_menu_link)
+        if (!LocalTv.current) MenuRow("Share", { close(); share(context, e) }, R.drawable.vlc_menu_link)
         MenuRow("Properties & Metadata", { close(); vm.properties = e }, R.drawable.vlc_menu_info)
         if (target.playlistId != null) {
             MenuRow("Remove from playlist", {
@@ -95,8 +95,8 @@ fun MediaMenu(vm: AppViewModel, target: MenuTarget) {
 
 private fun describe(e: MediaEntry): String = when {
     e.isStream -> e.subtitle.ifEmpty { "Network stream" }
-    e.isVideo -> listOf(e.folder, e.durationMs.takeIf { it > 0 }?.let(::formatTime).orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
-    else -> listOf(e.artist, e.album).filter { it.isNotEmpty() }.joinToString(" · ")
+    e.isVideo -> listOf(e.folder, e.durationMs.takeIf { it > 0 }?.let(::formatTime).orEmpty()).filter { it.isNotEmpty() }.joinToString(" Â· ")
+    else -> listOf(e.artist, e.album).filter { it.isNotEmpty() }.joinToString(" Â· ")
 }
 
 private fun share(context: Context, e: MediaEntry) {
@@ -120,10 +120,10 @@ private fun share(context: Context, e: MediaEntry) {
 fun PropertiesSheet(vm: AppViewModel, e: MediaEntry) {
     val resume = vm.resumeFor(e.id)
     val plays = vm.userData.history.firstOrNull { it.ref.id == e.id }?.plays ?: 0
-    MenuSheet(onDismiss = { vm.properties = null }) {
+    MenuSheet(onDismiss = { vm.properties = null }, readOnly = true) {
         Column(Modifier.padding(horizontal = 14.dp)) {
             if (e.isVideo) {
-                Thumb(e, Modifier.fillMaxWidth().aspectRatio(16f / 9f), RoundedCornerShape(8.dp)) {
+                Thumb(e, Modifier.fillMaxWidth().aspectRatio(if (LocalTv.current) 2.7f else 16f / 9f), RoundedCornerShape(8.dp)) {
                     resume?.let { WatchProgress(it.progress, 4.dp) }
                 }
             } else {
@@ -136,14 +136,14 @@ fun PropertiesSheet(vm: AppViewModel, e: MediaEntry) {
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Stamp("Length", if (e.durationMs > 0) formatTime(e.durationMs) else "Live", Modifier.weight(1f))
-                if (e.isVideo) Stamp("Picture", e.resolutionLabel ?: "—", Modifier.weight(1f))
+                if (e.isVideo) Stamp("Picture", e.resolutionLabel ?: "â€”", Modifier.weight(1f))
                 else Stamp("Plays", "$plays", Modifier.weight(1f))
-                Stamp("Size", if (e.sizeBytes > 0) formatSize(e.sizeBytes) else "—", Modifier.weight(1f))
+                Stamp("Size", if (e.sizeBytes > 0) formatSize(e.sizeBytes) else "â€”", Modifier.weight(1f))
             }
             Spacer(Modifier.height(22.dp))
 
             val facts = buildList {
-                if (e.isVideo && e.width > 0) add("Dimensions" to "${e.width} × ${e.height}")
+                if (e.isVideo && e.width > 0) add("Dimensions" to "${e.width} Ã— ${e.height}")
                 if (e.mimeType.isNotEmpty()) add("Format" to e.mimeType.substringAfter('/').uppercase())
                 if (e.artist.isNotEmpty()) add("Artist" to e.artist)
                 if (e.album.isNotEmpty()) add("Album" to e.album)
@@ -183,7 +183,7 @@ private fun Stamp(label: String, value: String, modifier: Modifier) {
 @Composable
 private fun Fact(label: String, value: String, modifier: Modifier) {
     Column(modifier) {
-        Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = Vlc.Fg3)
+        Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = Vlc.Hint)
         Spacer(Modifier.height(2.dp))
         Text(value, style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg)
     }
