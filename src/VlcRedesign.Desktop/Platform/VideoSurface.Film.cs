@@ -136,8 +136,7 @@ public sealed partial class VideoSurface
         _filmOwned = true;
     }
 
-    /// <summary>The queue can take another picture before it drops one.</summary>
-    private bool Room { get { lock (_sync) return _readyQueue.Count < MaxPresentQueue - 1; } }
+    private int Waiting { get { lock (_sync) return _readyQueue.Count; } }
 
     /// <summary>Drawing thread: takes the oldest finished picture. Waiting tells how many more there are.</summary>
     private bool NextPicture(out int waiting, out bool idle)
@@ -221,7 +220,7 @@ public sealed partial class VideoSurface
             if (_asleep) return;
             Diagnostics.Count(Counter.RenderTicks);
             // Right behind a late tick, the picture just drawn would be covered before anyone saw it: the next one waits a tick.
-            if (Pace.TooSoon(_taken) && surface.Room)
+            if (surface.Waiting is var line && line < MaxPresentQueue - 1 && Pace.TooSoon(_taken, line))
             {
                 RegisterForNextAnimationFrameUpdate();
                 return;
@@ -331,7 +330,11 @@ public sealed partial class VideoSurface
     private static class Pace
     {
         private static object? _timer;
-        private static PropertyInfo? _rate;
+        private static PropertyInfo? _rate, _tick;
+        private static Action<TimeSpan>? _toolkits;
+        private static readonly Action<TimeSpan> Timed = Time;
+        private static long _started, _ended;   // the last picture: taken, and on the screen
+        private static double _takes;           // seconds from one to the other, as a rule
         private static bool _looked;
         private static int _usual, _set;
 
@@ -345,10 +348,36 @@ public sealed partial class VideoSurface
             int want = waiting >= 4 ? _usual * 3 / 2 : waiting >= 2 ? _usual * 6 / 5 : waiting == 1 && now != _usual ? now : _usual;
             if (want != now) _rate.SetValue(_timer, want);
             _set = want;
+            _started = Stopwatch.GetTimestamp();
+            // Put back by the toolkit whenever its timer starts again.
+            if (_tick?.GetValue(_timer) is Action<TimeSpan> tick && tick != Timed)
+            {
+                _toolkits = tick;
+                _tick.SetValue(_timer, Timed);
+            }
         }
 
-        /// <summary>Less than half a tick since this moment.</summary>
-        public static bool TooSoon(long since) => _rate != null && _usual > 0 && Stopwatch.GetElapsedTime(since).TotalSeconds < 0.5 / _usual;
+        // Around the toolkit's own work: once it returns, the picture is with the screen.
+        private static void Time(TimeSpan at)
+        {
+            long before = _started;
+            _toolkits?.Invoke(at);
+            if (_started == before) return;
+            _ended = Stopwatch.GetTimestamp();
+            double took = Stopwatch.GetElapsedTime(_started, _ended).TotalSeconds;
+            _takes = _takes == 0 ? took : _takes * 0.9 + took * 0.1;
+        }
+
+        /// <summary>
+        /// A picture drawn now would cover the last one before that was visible for half a tick. With many waiting the computer is
+        /// busy and every tick counts: then only the start of the last one does.
+        /// </summary>
+        public static bool TooSoon(long taken, int line)
+        {
+            if (_rate == null || _usual <= 0) return false;
+            double visible = _ended > taken && line < 4 ? Stopwatch.GetElapsedTime(_ended).TotalSeconds + _takes : Stopwatch.GetElapsedTime(taken).TotalSeconds;
+            return visible < 0.5 / _usual;
+        }
 
         public static void Rest()
         {
@@ -367,6 +396,8 @@ public sealed partial class VideoSurface
                 _timer = loop?.GetType().GetField("_timer", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(loop);
                 _rate = _timer?.GetType().GetProperty("DesiredFps");
                 if (_rate != null) _usual = _set = (int)_rate.GetValue(_timer)!;
+                _tick = _timer?.GetType().GetProperty("Tick");
+                if (_tick?.PropertyType != typeof(Action<TimeSpan>) || !_tick.CanWrite) _tick = null;
             }
             catch (Exception ex) when (ex is TargetInvocationException or AmbiguousMatchException or InvalidCastException or ArgumentException) { _rate = null; }
             Diagnostics.Note(_rate == null ? "film pace: the toolkit's timer was not found" : $"film pace: {_usual} ticks a second");

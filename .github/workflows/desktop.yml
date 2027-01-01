@@ -185,6 +185,9 @@ jobs:
         # Both apps with the sound output the Mac has, a file nobody can play, and a recording of the screen: does the film move?
         run: |
           brew install -q ffmpeg >/dev/null 2>&1; tar xf out/distro-media.tar -C out; m="$PWD/out/distro-media"; bad=0
+          # The service's own doings, which took up to a whole processor of three: the indexing of files and the disks of iPhone simulators.
+          sudo mdutil -a -i off >/dev/null 2>&1 || true
+          for s in $(sudo launchctl list | awk '/CoreSimulator|simdiskimaged/ {print $3}'); do sudo launchctl bootout "system/$s" 2>/dev/null && echo "stopped $s" || true; done
           # Another player with the same kind of film, 30 pictures a second: how many of them does the recorder itself see here?
           mkdir -p out/control; touch out/control/shot-control.png
           (sleep 3; bash .github/desktop/seen.sh "$PWD/out/control" control) & ffplay -loglevel error -fs -an -autoexit "$m/film.mp4" -t 10 || true; wait
