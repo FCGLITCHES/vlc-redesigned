@@ -44,4 +44,5 @@ head -n 40 "$out/output.txt"
 grep -E '^# [0-9.]+ ' "$out/trace.log" | grep -v ' MARK ' | tail -n 60
 [ $code -eq 0 ] || exit $code
 if grep -qE 'script failed|NOT FOUND|waitplaying timed out' "$out/trace.log"; then echo "the script did not run through"; exit 1; fi
+if grep -qE 'reverse stop .* decoded=0 ' "$out/trace.log"; then echo "reverse playback showed nothing"; exit 1; fi
 grep -q 'script done' "$out/trace.log" || { echo "the script never ran"; exit 1; }

@@ -79,7 +79,9 @@ internal sealed unsafe class ReverseDecoder : IDisposable
 {
     public const long CacheBudget = 256L << 20;
     private const int MaxWidth = 1920, MaxHeight = 1080;
-    private const int AVSEEK_FLAG_BACKWARD = 1, SWS_BILINEAR = 2, EAGAIN = -11;
+    private const int AVSEEK_FLAG_BACKWARD = 1, SWS_BILINEAR = 2;
+    // FFmpeg passes on the system's own number for "nothing yet, try again".
+    private static readonly int EAGAIN = OperatingSystem.IsMacOS() ? -35 : -11;
 
     private AVFormatContext* _fmt;
     private AVCodecContext* _codec;
