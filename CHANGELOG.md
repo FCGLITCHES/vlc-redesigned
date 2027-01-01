@@ -17,9 +17,15 @@
 - After you turn down access to your media once, **Allow** asks again instead of opening the system settings.
 - The check mark in menus sits at the right edge.
 
+## 1.1.0 (Mac and Linux)
+
+The first version for both, built from the same code as the Windows app: library, films, music, live TV, subtitles, lyrics, visualizers, reverse playback, A-B loop, themes and customizing. Media keys work on Linux.
+
+Checked with test scripts on Ubuntu 24.04 and macOS, not yet by people on their own computers. Without HDR output, screen and sound recording, capture devices and the icon next to the clock.
+
 ## 1.1.0 (Windows), 0.3.0 (Android)
 
-The first public release.
+The first version for Windows with everything below, and the Android app beside it.
 
 **New on Windows**
 

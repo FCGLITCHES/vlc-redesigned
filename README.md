@@ -1,10 +1,13 @@
-<img src="docs/media/banner.webp" alt="VLC Redesigned for Windows and Android: the library in the dark and light themes, and the phone app" width="100%">
+<img src="docs/media/banner.webp" alt="VLC Redesigned for Windows, Mac, Linux, Android and TV: the library in the dark and light themes, and the phone app" width="100%">
 
 <p align="center">
 <br>
 <a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.0/vlc-redesigned-1.1.0-win64-setup.exe"><img src="docs/media/get-windows.webp" alt="Get it for Windows: installer, Windows 10 and 11" width="32%"></a>
-<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.0/vlc-redesigned-0.3.0-android.apk"><img src="docs/media/get-android.webp" alt="Get it for Android: APK, Android 8 and later" width="32%"></a>
+<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.0/vlc-redesigned-1.1.0-macos-arm64.dmg"><img src="docs/media/get-mac.webp" alt="Get it for Mac: Apple silicon, macOS 14 and later" width="32%"></a>
+<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.0/vlc-redesigned_1.1.0_amd64.deb"><img src="docs/media/get-linux.webp" alt="Get it for Linux: .deb for Ubuntu 24.04" width="32%"></a>
+<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.0/vlc-redesigned-0.4.0-android.apk"><img src="docs/media/get-android.webp" alt="Get it for Android: APK for phones and TV, Android 8 and later" width="32%"></a>
 <a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.0/vlc-redesigned-1.1.0-win64.zip"><img src="docs/media/get-zip.webp" alt="Portable zip for Windows, nothing to install" width="32%"></a>
+<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/tag/v1.1.0"><img src="docs/media/get-more.webp" alt="More downloads: AppImage, Intel Mac, checksums" width="32%"></a>
 </p>
 
 <p align="center">
@@ -34,7 +37,7 @@ Paste your provider's M3U link or Xtream login and your channels appear, with th
 
 <img src="docs/media/accents.webp" alt="The same music visualizer in all nine accent colours" width="100%">
 
-Choose dark, light, or the same as Windows.
+Choose dark, light, or the same as your computer.
 
 <br>
 
@@ -50,11 +53,21 @@ The visualizers are drawn from the sound. Click a line of the lyrics to jump to 
 
 <br>
 
-<img src="docs/media/android.webp" alt="The Android app: a film playing in landscape and the video library" width="100%">
+<img src="docs/media/desktop.webp" alt="Left: a film playing in the app on macOS. Right: a music visualizer in the app on Linux" width="100%">
+
+The Mac and Linux app is new and built from the same code as the Windows one. [What's different](#mac-and-linux)
+
+<br>
+
+<img src="docs/media/android.webp" alt="The Android app: a film playing in landscape and the home page" width="100%">
 
 Playback continues when you leave the app or lock the phone. Double-tap to skip, swipe for brightness and volume, lock the controls, or shrink the film to picture in picture.
 
-The same app runs on Android TV. The menu moves to the left, and everything works from the remote: OK pauses, left and right jump, and holding them seeks. A game controller works too, on the TV or connected to your phone.
+<br>
+
+<img src="docs/media/bigscreen.webp" alt="The Android TV app: the menu on the left and a film to continue" width="100%">
+
+It's the same APK. OK pauses, left and right jump, and holding them seeks. A game controller works on the TV, and with your phone.
 
 <br>
 
@@ -67,7 +80,7 @@ The same app runs on Android TV. The menu moves to the left, and everything work
 - **Capture:** record what plays, take snapshots, record the screen, convert files
 - **Around the house:** picture in picture, sleep timer, control from your phone's browser, casting ([untested](#not-done-yet))
 
-That list is for Windows. Android has the equalizer, sleep timer, bookmarks, playlists, podcasts and network streams.
+That list is for Windows. [Mac and Linux](#mac-and-linux) have most of it. Android has the equalizer, sleep timer, bookmarks, playlists, podcasts and network streams.
 
 <details>
 <summary><b>Keyboard shortcuts</b></summary>
@@ -84,9 +97,19 @@ That list is for Windows. Android has the equalizer, sleep timer, bookmarks, pla
 | **Y** | Lyrics | **Ctrl+T** | Picture in picture |
 | **Page Up / Down** | Change channel | **Ctrl+L** | Library |
 
-You can change most of them under **⋯ → Keyboard Shortcuts** in the app.
+You can change most of them under **⋯ → Keyboard Shortcuts** in the app. On a Mac, **⌘** works as **Ctrl**, which is what the menus still say.
 
 </details>
+
+## Mac and Linux
+
+**Mac:** the app isn't notarised by Apple, so macOS blocks it the first time. Allow it under **System Settings → Privacy & Security → Open Anyway**. VLC itself doesn't have to be installed.
+
+**Linux:** install the package with `sudo apt install ./vlc-redesigned_1.1.0_amd64.deb`, which also brings libVLC. The AppImage needs VLC from your distribution.
+
+Not in these versions: HDR output, recording the screen or the computer's sound, capture devices and the icon next to the clock. Saved TV links are encrypted here too, but the key is a file only your account can read, not one the system guards as on Windows.
+
+They have only run on test machines so far, Ubuntu 24.04 and macOS, with scripted input and no speakers. If you try one, [say how it went](https://github.com/FCGLITCHES/vlc-redesigned/issues).
 
 ## Privacy
 
@@ -102,12 +125,12 @@ Streams, podcasts, radio and TV lists connect to the addresses you add.
 
 - **Casting** finds devices through libVLC but hasn't been tested on a real Chromecast or DLNA device. [Tell us how it goes](https://github.com/FCGLITCHES/vlc-redesigned/issues).
 - **English only** for now.
-- **Windows and Android only.** The Windows app is built with WPF, so Linux and macOS would need a new one.
+- **Mac and Linux** are new and little tested. GNOME, KDE and Wayland desktops and other distributions haven't been tried.
 - **Android** doesn't have live TV, online subtitles, lyrics, the A-B loop or the light theme yet.
 - **Android TV** has been tested on the Android 16 emulator, not on a real television.
 - **Game controllers** on Android have been tested with simulated input, not with a real controller.
 - Changing the theme restarts the app.
-- The Windows files aren't code-signed, so Windows may warn about an unknown publisher. Checksums are with each release.
+- The Windows files aren't code-signed, so Windows may warn about an unknown publisher, and macOS asks as described above. Checksums are with each release.
 
 ## Build it yourself
 
@@ -117,6 +140,12 @@ Streams, podcasts, radio and TV lists connect to the addresses you add.
 git clone https://github.com/FCGLITCHES/vlc-redesigned
 cd vlc-redesigned
 dotnet run --project src/VlcRedesign -c Release
+```
+
+**Mac and Linux:** the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and VLC installed.
+
+```
+dotnet run --project src/VlcRedesign.Desktop -c Release
 ```
 
 **Android:** JDK 17 or later and the Android SDK.
@@ -132,13 +161,13 @@ Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md). What changed is in 
 
 The design is by **[Juxtopposed](https://www.youtube.com/@juxtopposed)**, from [the video about redesigning VLC](https://www.youtube.com/watch?v=ERFeOgqk324). This project turns the [VLC Redesign (Community)](https://www.figma.com/community/file/1691465999134370980) file, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), into working apps. It was adapted for Windows and touch, and some icons and screens were added. Juxtopposed doesn't endorse this project.
 
-- **[VideoLAN](https://www.videolan.org/)** for libVLC, which plays everything on Windows, and **[AndroidX Media3](https://github.com/androidx/media)**, which does on Android.
-- **[KuchiSofts](https://github.com/KuchiSofts/vlc-redesign)** builds the same design on VLC 4, for Linux and macOS too. Seeing it pushed this one to add live TV, lyrics and more. No code is shared.
+- **[VideoLAN](https://www.videolan.org/)** for libVLC, which plays everything on Windows, Mac and Linux, and **[AndroidX Media3](https://github.com/androidx/media)**, which does on Android.
+- **[KuchiSofts](https://github.com/KuchiSofts/vlc-redesign)** builds the same design on VLC 4, also for Linux and macOS. Seeing it pushed this one to add live TV, lyrics and more. No code is shared.
 - Films by [Blender Studio](https://studio.blender.org/films/) and music by [Kevin MacLeod](https://incompetech.com/) in the pictures.
 
 ## Licence
 
-The source is [LGPL-2.1-or-later](LICENSE). The Windows download also contains a GPL-3.0 build of FFmpeg, which puts the download as a whole under GPL-3.0. Every part and its licence is in [THIRD-PARTY.md](THIRD-PARTY.md).
+The source is [LGPL-2.1-or-later](LICENSE). The Windows download also contains a GPL-3.0 build of FFmpeg, which puts the download as a whole under GPL-3.0. The Mac download contains VLC's own plugins, which are GPL-2.0-or-later. Every part and its licence is in [THIRD-PARTY.md](THIRD-PARTY.md).
 
 This is an unofficial project. It isn't made or endorsed by [VideoLAN](https://www.videolan.org/), which owns the *VLC* and cone trademarks and makes [the official player](https://www.videolan.org/vlc/). Please report problems with this one [here](https://github.com/FCGLITCHES/vlc-redesigned/issues), not to them.
 
