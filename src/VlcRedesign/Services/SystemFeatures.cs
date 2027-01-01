@@ -32,7 +32,7 @@ internal static class SystemFeatures
 
     private static unsafe bool FindCard()
     {
-        const int Size = 312, FlagsAt = 304, SoftwareAdapter = 2; // DXGI_ADAPTER_DESC1, x64
+        const int Size = 312, VendorAt = 256, DeviceAt = 260, FlagsAt = 304, SoftwareAdapter = 2; // DXGI_ADAPTER_DESC1, x64
         try
         {
             if (CreateDXGIFactory1(new Guid("770aae78-f26f-4dba-a829-253c83d1b387"), out var factory) < 0) return true;
@@ -42,11 +42,13 @@ internal static class SystemFeatures
                 for (uint i = 0; ; i++)
                 {
                     IntPtr adapter;
-                    // IDXGIFactory1::EnumAdapters1. Windows lists its imitation ("Microsoft Basic Render Driver") last, marked as software.
+                    // IDXGIFactory1::EnumAdapters1. Windows lists its imitation ("Microsoft Basic Render Driver", 1414:008c) last, marked
+                    // as software, and when there is no card once more as the screen's own adapter, without that mark (seen on Windows Server 2022 and 2025).
                     if (((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, int>)(*(void***)factory)[12])(factory, i, &adapter) < 0) return false;
                     int hr = ((delegate* unmanaged[Stdcall]<IntPtr, byte*, int>)(*(void***)adapter)[10])(adapter, desc); // GetDesc1
                     System.Runtime.InteropServices.Marshal.Release(adapter);
-                    if (hr >= 0 && (*(uint*)(desc + FlagsAt) & SoftwareAdapter) == 0) return true;
+                    bool imitation = (*(uint*)(desc + FlagsAt) & SoftwareAdapter) != 0 || *(uint*)(desc + VendorAt) == 0x1414 && *(uint*)(desc + DeviceAt) == 0x8c;
+                    if (hr >= 0 && !imitation) return true;
                 }
             }
             finally { System.Runtime.InteropServices.Marshal.Release(factory); }
