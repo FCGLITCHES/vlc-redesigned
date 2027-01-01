@@ -35,6 +35,7 @@ shot full60
 counts
 wait 6000
 counts
+wait 2500
 fullscreen
 wait 500
 mark alive
