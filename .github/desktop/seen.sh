@@ -18,15 +18,24 @@ for name in "$@"; do
     case $name in
       window60) rate=150;;
       full60)
-        "${FFMPEG:-ffmpeg}" -nostdin -loglevel error -f x11grab -framerate 240 -video_size 768x16 -grab_x 576 -grab_y 532 -window_id $((id)) -i "$DISPLAY" -t 5 \
-          -vf "scale=12:1:flags=area,format=gray" -r 240 -f rawvideo - 2>"$out/seen-$name.txt" | od -An -v -tu1 -w12 | awk -v n="$name" '
-          {v = 0; for (k = 1; k <= 12; k++) v += ($k > 127) * 2 ^ (k - 1); all++
-           if (v != last || all == 1) {if (!(v in had)) {had[v]; count++}; if (all == 1) low = v; if (v > high) high = v; last = v; held = 0}
-           if (++held > longest) longest = held}
-          END {for (i = low; i <= high; i++) if (!(i in had)) {gone++; list = list " " i}
-            printf "%s: seen %d pictures a second (recorded %d)\n", n, count / 5, all / 5
+        # With the moment of each look: on a busy computer the recorder is sometimes late itself and can't know what it missed.
+        "${FFMPEG:-ffmpeg}" -nostdin -loglevel error -f x11grab -framerate 240 -video_size 768x16 -grab_x 576 -grab_y 532 -window_id $((id)) -t 5 -i "$DISPLAY" \
+          -filter_complex "scale=12:1:flags=area,format=gray,split[a][b]" -map "[a]" -fps_mode passthrough -f rawvideo -y "$out/looks.raw" \
+          -map "[b]" -fps_mode passthrough -f mkvtimestamp_v2 -y "$out/looks.txt" 2>"$out/seen-$name.txt"
+        paste <(grep -v '#' "$out/looks.txt") <(od -An -v -tu1 -w12 "$out/looks.raw") | awk -v n="$name" 'NF == 13 {
+          v = 0; for (k = 2; k <= 13; k++) v += ($k > 127) * 2 ^ (k - 2)
+          if (all++ == 0) {low = high = last = v; since = $1; had[v]; count = 1}
+          if ($1 - before > blind && all > 1) blind = $1 - before
+          if (v != last) {
+            for (i = last + 1; i < v; i++) if ($1 - before > 12) {unsure++; unseen = unseen " " i} else {gone++; list = list " " i}
+            if (!(v in had)) {had[v]; count++}
+            if ($1 - since > longest) longest = $1 - since
+            if (v > high) high = v; last = v; since = $1}
+          before = $1}
+          END {printf "%s: seen %d pictures a second (recorded %d)\n", n, count / 5, all / 5
+            if (unsure) printf "%s: the recorder looked away for up to %d ms, so nothing is known of %d of %d:%s\n", n, blind, unsure, high - low + 1, substr(unseen, 1, 300)
             if (gone) printf "%s: %d of %d pictures never appeared:%s\n", n, gone, high - low + 1, substr(list, 1, 300)
-            else printf "%s: every picture of %d appeared, each for %d ms at most\n", n, high - low + 1, longest * 1000 / 240}'
+            else if (unsure <= 6) printf "%s: every picture of %d appeared, each for %d ms at most\n", n, high - low + 1 - unsure, longest}'
         cat "$out/seen-$name.txt"; continue;;
     esac
     from=(-f x11grab -framerate $rate "${at[@]}" -window_id $((id)) -i "$DISPLAY")
