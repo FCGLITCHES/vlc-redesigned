@@ -135,6 +135,9 @@ public sealed partial class VideoSurface
         _filmOwned = true;
     }
 
+    /// <summary>The queue can take another picture before it drops one.</summary>
+    private bool Room { get { lock (_sync) return _readyQueue.Count < MaxPresentQueue - 1; } }
+
     /// <summary>Drawing thread: takes the oldest finished picture. Waiting tells how many more there are.</summary>
     private bool NextPicture(out int waiting, out bool idle)
     {
@@ -180,7 +183,7 @@ public sealed partial class VideoSurface
 
         private SKImage? _image;
         private GRContext? _imageOn;
-        private long _number = -1, _lastDrawn;
+        private long _number = -1, _lastDrawn, _taken;
         private bool _undrawn, _asleep;
         private int _idle;
         private Look? _drawn;
@@ -201,9 +204,16 @@ public sealed partial class VideoSurface
         {
             if (_asleep) return;
             Diagnostics.Count(Counter.RenderTicks);
+            // Right behind a late tick, the picture just drawn would be covered before anyone saw it: the next one waits a tick.
+            if (Pace.TooSoon(_taken) && surface.Room)
+            {
+                RegisterForNextAnimationFrameUpdate();
+                return;
+            }
             if (surface.NextPicture(out int waiting, out bool idle))
             {
                 _undrawn = true;
+                _taken = Stopwatch.GetTimestamp();
                 Invalidate();
                 Pace.Tick(waiting);
             }
@@ -308,6 +318,9 @@ public sealed partial class VideoSurface
             if (want != now) _rate.SetValue(_timer, want);
             _set = want;
         }
+
+        /// <summary>Less than half a tick since this moment.</summary>
+        public static bool TooSoon(long since) => _rate != null && _usual > 0 && Stopwatch.GetElapsedTime(since).TotalSeconds < 0.5 / _usual;
 
         public static void Rest()
         {
