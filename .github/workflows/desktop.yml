@@ -188,7 +188,7 @@ jobs:
             [ $a = real ] && export SETTINGS= || export SETTINGS="$PWD/out/software.json"
             rm -f out/shots/$a/shot-*; (sleep 3; bash .github/desktop/seen.sh "$PWD/out/shots/$a" film fullscreen > out/seen-$a.txt 2>&1) &
             REAL=1 LIMIT=150 bash .github/desktop/run.sh "$app/Contents/MacOS" out/real.txt out/shots/$a "$m/film.mp4" || bad=1
-            wait; cat out/seen-$a.txt
+            wait; cat out/seen-$a.txt; grep 'PresentInterval\[' out/shots/$a/trace.log | tail -14 | cut -c1-600
             [ "$(awk '/: seen/ && $3 >= 20' out/seen-$a.txt | wc -l)" -eq 2 ] || { echo "$a: the film does not move as it should on the screen"; bad=1; }
           done
           exit $bad
