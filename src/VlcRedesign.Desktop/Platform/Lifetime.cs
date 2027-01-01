@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Platform;
 using Avalonia.Threading;
@@ -69,6 +70,39 @@ namespace VlcRedesign.Services
 
         private static System.Diagnostics.Process? _awake;
         private static bool _on;
+
+        private static IntPtr _activity;
+
+        /// <summary>
+        /// macOS saves power by letting timers run late together, tens of milliseconds for a program it thinks is not urgent: libVLC
+        /// then wakes up too late for its pictures and throws them away. While something plays this says that it is urgent, as
+        /// players do there.
+        /// </summary>
+        public static void ExactTimers(bool on)
+        {
+            if (!OperatingSystem.IsMacOS() || on == (_activity != IntPtr.Zero)) return;
+            var info = Send(Class("NSProcessInfo"), Selector("processInfo"));
+            if (on)
+            {
+                // NSActivityUserInitiatedAllowingIdleSystemSleep and NSActivityLatencyCritical; staying awake is a setting of its own.
+                var reason = Send(Class("NSString"), Selector("stringWithUTF8String:"), "Playing");
+                _activity = Send(Send(info, Selector("beginActivityWithOptions:reason:"), 0xFF_00EF_FFFFul, reason), Selector("retain"));
+            }
+            else
+            {
+                Send(info, Selector("endActivity:"), _activity);
+                Send(_activity, Selector("release"));
+                _activity = IntPtr.Zero;
+            }
+        }
+
+        private const string ObjC = "/usr/lib/libobjc.A.dylib";
+        [DllImport(ObjC, EntryPoint = "objc_getClass")] private static extern IntPtr Class([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+        [DllImport(ObjC, EntryPoint = "sel_registerName")] private static extern IntPtr Selector([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+        [DllImport(ObjC, EntryPoint = "objc_msgSend")] private static extern IntPtr Send(IntPtr to, IntPtr message);
+        [DllImport(ObjC, EntryPoint = "objc_msgSend")] private static extern IntPtr Send(IntPtr to, IntPtr message, IntPtr a);
+        [DllImport(ObjC, EntryPoint = "objc_msgSend")] private static extern IntPtr Send(IntPtr to, IntPtr message, [MarshalAs(UnmanagedType.LPUTF8Str)] string a);
+        [DllImport(ObjC, EntryPoint = "objc_msgSend")] private static extern IntPtr Send(IntPtr to, IntPtr message, ulong a, IntPtr b);
 
         /// <summary>Keeps the display awake while video plays, with the system's own helper for it.</summary>
         public static void KeepDisplayOn(bool on)
