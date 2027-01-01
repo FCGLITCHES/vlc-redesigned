@@ -475,26 +475,27 @@ public sealed class AboutDialog : ThemedDialog
     }
 }
 
-/// <summary>Asked once: may the app share anonymous usage and errors?</summary>
+/// <summary>Shown once to those who had the app before it had telemetry: it is on, what it sends, and a way to turn it off right here.</summary>
 public sealed class UsageDialog : ThemedDialog
 {
-    private UsageDialog(Window owner) : base(owner, "One question", 520, "Share")
+    private UsageDialog(Window owner) : base(owner, "Telemetry", 520, "OK")
     {
-        CancelLabel = "Don't share";
+        CancelLabel = "Turn off";
         var s = new StackPanel();
-        s.Children.Add(Heading("Help decide what gets fixed first?"));
-        var text = Note("The app can share which parts of it you use and where errors happen. It's anonymous, and never includes the names of your files, what you watch, links or searches.", 12);
+        s.Children.Add(Heading("Telemetry is on"));
+        var text = Note("The app now counts which parts of it are used and where errors happen, so I can see what to fix first. It's anonymous, and never includes the names of your files, what you watch, links or searches.", 12);
         text.TextWrapping = TextWrapping.Wrap;
         text.LineHeight = 21;
         s.Children.Add(text);
         var more = new TextBlock { Margin = new Thickness(0, 14, 0, 0), FontFamily = Kit.Inter, FontSize = 13, Foreground = Kit.Fg3, TextWrapping = TextWrapping.Wrap };
-        more.Inlines.Add("You can change this under Settings → Privacy. ");
-        more.Inlines.Add(AboutDialog.Link("What is shared", Usage.PrivacyPage));
+        more.Inlines.Add("You can turn it off at any time under Settings → Privacy. ");
+        more.Inlines.Add(AboutDialog.Link("What is sent", Usage.PrivacyPage));
         s.Children.Add(more);
         Body = s;
     }
 
     protected override bool CanLightDismiss => false;
 
-    public static bool Ask(Window owner) => new UsageDialog(owner).ShowDialog() == true;
+    /// <summary>True when the user turned it off, or closed the window without an OK.</summary>
+    public static bool TurnedOff(Window owner) => new UsageDialog(owner).ShowDialog() != true;
 }

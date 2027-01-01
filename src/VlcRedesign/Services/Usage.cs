@@ -8,17 +8,17 @@ using System.Text.RegularExpressions;
 namespace VlcRedesign.Services;
 
 /// <summary>
-/// Anonymous usage and errors, only after the user said yes ("privacy.usage"). Counts which parts of the app are used and
+/// Telemetry: anonymous usage and errors, on until the user turns it off ("privacy.usage"). Counts which parts of the app are used and
 /// keeps the kind and place of errors. Names come from the code, never from the user's files, links or texts; an
 /// error's message is left out because it can hold a path. What is sent is listed on <see cref="PrivacyPage"/>.
 /// </summary>
 public static partial class Usage
 {
-    public const string Key = "privacy.usage", Unasked = "ask";
+    public const string Key = "privacy.usage";
     private static readonly string Site = Environment.GetEnvironmentVariable("VLC_REDESIGN_SITE") is { Length: > 0 } test ? test : "https://vlc.youssefbenaida.com";
     public const string PrivacyPage = "https://vlc.youssefbenaida.com/privacy";
 
-    /// <summary>Test runs (an isolated settings folder) neither ask nor send, unless they name a server of their own.</summary>
+    /// <summary>Test runs (an isolated settings folder) neither tell nor send, unless they name a server of their own.</summary>
     public static readonly bool Available = Environment.GetEnvironmentVariable("VLC_REDESIGN_SITE") is { Length: > 0 }
         || Environment.GetEnvironmentVariable("VLC_REDESIGN_SETTINGS_DIR") is not { Length: > 0 };
 
@@ -42,11 +42,11 @@ public static partial class Usage
     private static readonly object Gate = new();
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly string FilePath = Path.Combine(AppSettings.Folder, "usage.json");
-    private static Report? _report; // null while the user hasn't said yes
+    private static Report? _report; // null while telemetry is off, or the user hasn't been told yet
     private static Timer? _timer;
     private static bool _watching;
 
-    /// <summary>Follows the user's answer: starts counting, or stops and forgets everything not yet sent and the random number.</summary>
+    /// <summary>Follows the setting: starts counting, or stops and forgets everything not yet sent and the random number.</summary>
     public static void Follow(bool allowed)
     {
         if (!Available) return;
@@ -158,7 +158,7 @@ public static partial class Usage
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidOperationException) { Diagnostics.Note("usage not sent: " + ex.GetType().Name); }
         lock (Gate)
         {
-            if (_report == null) return; // the user said no meanwhile
+            if (_report == null) return; // turned off meanwhile
             if (!ok)
             {
                 foreach (var (name, n) in sent.Events) _report.Events[name] = Math.Min(10000, _report.Events.GetValueOrDefault(name) + n);

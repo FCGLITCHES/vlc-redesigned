@@ -394,9 +394,9 @@ public sealed class SettingsWindow : Window
         Toggle("Remember the playback position", "privacy.resume");
         Input("Never remember items matching", "privacy.exclude");
         Row("Clear history now", ActionButton("Clear", "clear-history", 98));
-        Section("Usage and Errors");
-        Toggle("Share anonymous usage and errors", Usage.Key);
-        Row("What is shared", ActionButton("Read", "privacy-page", 98), info: false);
+        Section("Telemetry");
+        Toggle("Send anonymous usage and errors", Usage.Key);
+        Row("What is sent", ActionButton("Read", "privacy-page", 98), info: false);
     }
 
     private void ControlsPage()

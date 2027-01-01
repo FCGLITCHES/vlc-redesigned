@@ -56,7 +56,7 @@ class PlaybackService : MediaSessionService() {
         resume = ResumeStore(this)
         settings = Settings.get(this)
         userData = UserData.get(this)
-        Usage.follow(this, settings.shareUsage)
+        Usage.follow(this, settings)
 
         val player = ExoPlayer.Builder(this)
             .setAudioAttributes(

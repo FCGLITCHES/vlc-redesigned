@@ -593,7 +593,7 @@ public partial class MainWindow
                     Diagnostics.Note($"opendialog {arg}: {OpenUiCounts()}");
                     break;
                 case "usagedialog":
-                    _ = Dispatcher.BeginInvoke(() => { Diagnostics.Note("usage answer: " + UsageDialog.Ask(this)); });
+                    _ = Dispatcher.BeginInvoke(() => { Diagnostics.Note("telemetry turned off: " + UsageDialog.TurnedOff(this)); });
                     await Task.Delay(600);
                     break;
                 case "updatecheck":
