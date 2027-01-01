@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-<a href="https://vlc.youssefbenaida.com/?ref=github"><b>vlc.youssefbenaida.com</b></a> &nbsp;·&nbsp; <a href="docs/media/trailer.mp4">Watch the trailer</a> (70 s) &nbsp;·&nbsp; <a href="CHANGELOG.md">What's new</a> &nbsp;·&nbsp; <a href="#not-done-yet">What's missing</a>
+<a href="https://vlc.youssefbenaida.com/?ref=github"><b>Website</b></a> &nbsp;·&nbsp; <a href="docs/media/trailer.mp4">Watch the trailer</a> (70 s) &nbsp;·&nbsp; <a href="CHANGELOG.md">What's new</a> &nbsp;·&nbsp; <a href="#not-done-yet">What's missing</a>
 <br><br>
 <sub>An unofficial project, not made by VideoLAN. Design by <a href="https://www.youtube.com/@juxtopposed">Juxtopposed</a>.</sub>
 <br><br>
