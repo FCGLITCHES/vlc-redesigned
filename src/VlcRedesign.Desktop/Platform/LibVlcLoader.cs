@@ -85,6 +85,8 @@ internal static class LibVlcLoader
                 if (Directory.Exists(plugins)) { SetEnvironment("VLC_PLUGIN_PATH", Path.GetFullPath(plugins)); break; }
             if (!NativeLibrary.TryLoad(Path.Combine(lib, core), out _core) || !NativeLibrary.TryLoad(Path.Combine(lib, vlc), out _vlc)) continue;
             _from = lib;
+            // On macOS LibVLCSharp looks for the libraries itself, in places of its own, unless it is given the folder.
+            if (OperatingSystem.IsMacOS()) Core.Initialize(lib);
             return true;
         }
         return false;
