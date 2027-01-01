@@ -163,8 +163,10 @@ public partial class MainWindow
                 for (int i = 0; i < Math.Min(64, h) * 4 && !any; i++) any = (i & 3) != 3 && probe[i] > 8;
             }
             if (!any) return null;
-            image.Freeze();
-            return image;
+            // GDI leaves the alpha at zero where it painted.
+            var opaque = new FormatConvertedBitmap(image, PixelFormats.Bgr32, null, 0);
+            opaque.Freeze();
+            return opaque;
         }
         finally
         {
