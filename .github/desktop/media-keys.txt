@@ -1,0 +1,4 @@
+# A video is given; the workflow pauses it from outside over D-Bus meanwhile.
+waitplaying 20000
+wait 14000
+quit

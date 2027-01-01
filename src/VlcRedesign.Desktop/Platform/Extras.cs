@@ -22,12 +22,3 @@ namespace VlcRedesign
         private void Header_Pressed(object? sender, PointerPressedEventArgs e) { if (e.Properties.IsLeftButtonPressed) BeginMoveDrag(e); }
     }
 }
-
-namespace VlcRedesign.Services
-{
-    /// <summary>The desktop's media keys and media flyout.</summary>
-    public sealed class MediaControls
-    {
-        public static MediaControls? TryCreate(Avalonia.Controls.Window window, PlayerService player) => null;
-    }
-}

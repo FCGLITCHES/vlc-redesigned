@@ -41,7 +41,16 @@ public partial class App : Avalonia.Application
             var args = desktop.Args ?? [];
             desktop.Exit += (_, _) => OnExit();
             desktop.ShutdownRequested += (_, _) => Lifetime.Closing = true;
-            var window = new MainWindow();
+            MainWindow window;
+            try { window = new MainWindow(); }
+            catch (Exception ex) when (ex.GetBaseException() is DllNotFoundException or LibVLCSharp.Shared.VLCException)
+            {
+                Services.Diagnostics.Note("no libVLC: " + ex.GetBaseException().Message);
+                Console.Error.WriteLine(ex.GetBaseException().Message);
+                desktop.MainWindow = NoLibVlc(ex.GetBaseException().Message);
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
             Services.Diagnostics.Mark("MainWindow constructed");
             desktop.MainWindow = window;
             if (args.Length > 0) window.OpenPaths(args);
@@ -63,6 +72,24 @@ public partial class App : Avalonia.Application
                 };
         }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>All there is to show without libVLC: what to install.</summary>
+    private static Avalonia.Controls.Window NoLibVlc(string message)
+    {
+        var close = new Avalonia.Controls.Button { Content = "Close", Width = 120, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right };
+        var window = new Avalonia.Controls.Window
+        {
+            Title = "VLC Media Player", Width = 520, SizeToContent = Avalonia.Controls.SizeToContent.Height, CanResize = false,
+            WindowStartupLocation = Avalonia.Controls.WindowStartupLocation.CenterScreen, Background = Kit.Frozen("#1A1A1A"),
+            Content = new Avalonia.Controls.StackPanel
+            {
+                Margin = new Avalonia.Thickness(24), Spacing = 20,
+                Children = { new Avalonia.Controls.TextBlock { Text = message, FontSize = 16, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Foreground = Kit.Frozen("#C4C4C4") }, close },
+            },
+        };
+        close.Click += (_, _) => window.Close();
+        return window;
     }
 
     private void OnExit()

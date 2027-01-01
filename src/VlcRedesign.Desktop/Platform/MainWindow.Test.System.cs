@@ -169,16 +169,12 @@ public partial class MainWindow
             {
                 if (top == this && window != this) continue;
                 var at = Avalonia.VisualExtensions.PointToScreen(top, default);
-                if (top is PopupRoot popup && popup.GetVisualChildren().FirstOrDefault() is { } child)
+                if (top.GetVisualChildren().FirstOrDefault() is { } child)
                 {
                     // A box shadow in a picture of another scale upsets what is drawn after it; a brush does not have that.
                     using (dc.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(at.X - origin.X, at.Y - origin.Y)))
-                        dc.DrawRectangle(new VisualBrush(child) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(popup.ClientSize));
-                    continue;
+                        dc.DrawRectangle(new VisualBrush(child) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(top.ClientSize));
                 }
-                using var picture = new RenderTargetBitmap(PixelSize.FromSize(top.ClientSize, scale), new Vector(96 * scale, 96 * scale));
-                picture.Render(top);
-                dc.DrawImage(picture, new Rect(0, 0, picture.PixelSize.Width, picture.PixelSize.Height), new Rect(at.X - origin.X, at.Y - origin.Y, picture.PixelSize.Width, picture.PixelSize.Height));
             }
         }
         var pixels = new int[size.Width * size.Height];
