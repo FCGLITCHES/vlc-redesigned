@@ -64,6 +64,8 @@ public sealed class AppSettings
 
     /// <summary>The user has seen that telemetry is on and where to turn it off.</summary>
     public bool TelemetryShown { get; set; }
+    /// <summary>See PlayerService.HardwareKinds.</summary>
+    public List<string> HardwareKinds { get; set; } = [];
 
     /// <summary>What was playing when the app closed to be updated; opened again once, by the new version.</summary>
     public string Reopen { get; set; } = "";
