@@ -147,8 +147,8 @@ fun SettingsScreen(vm: AppViewModel, padding: PaddingValues) {
                     Counter(u.playlists.size, "playlists", Modifier.weight(1f))
                     Counter(u.favorites.size, "favorites", Modifier.weight(1f))
                 }
-                SettingRow("Share anonymous usage and errors", detail = "Which parts of the app you use and where it fails. Never file names, links or searches.") {
-                    VlcToggle(s.shareUsage == Usage.YES, { vm.answerUsage(it) })
+                SettingRow("Telemetry", detail = "Sends which parts of the app you use and where it fails. Never file names, links or searches.") {
+                    VlcToggle(s.telemetry, { vm.setTelemetry(it) })
                 }
                 SettingRow("History", detail = "What you played and when") {
                     VlcButton("Clear", { confirm = "Clear your play history?" to { u.clearHistory() } }, primary = false)

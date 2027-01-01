@@ -68,6 +68,10 @@ public sealed class WelcomeDialog : ThemedDialog
         s.Children.Add(Switch("Find subtitles online when a video has none", "Asks OpenSubtitles, by the file's fingerprint or title", "subtitles.online"));
         g.Set("general.updates", true);
         s.Children.Add(Switch("Update automatically", "Asks GitHub once a day and downloads the new version; you choose when to restart", "general.updates"));
+        s.Children.Add(Switch("Telemetry", "Sends which features are used and where errors happen. Never file names, links or searches", Usage.Key));
+        var sent = new TextBlock { Margin = new Thickness(0, 6, 0, 0), FontFamily = Kit.Inter, FontSize = 12.5 };
+        sent.Inlines.Add(AboutDialog.Link("What is sent", Usage.PrivacyPage));
+        s.Children.Add(sent);
         Body = s;
 
         FrameworkElement Switch(string title, string note, string key)

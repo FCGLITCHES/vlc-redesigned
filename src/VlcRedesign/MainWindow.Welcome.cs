@@ -6,12 +6,12 @@ using VlcRedesign.Services;
 
 namespace VlcRedesign;
 
-/// <summary>The first start's welcome, the question about usage, restarts and new versions.</summary>
+/// <summary>The first start's welcome, the word about telemetry, restarts and new versions.</summary>
 public partial class MainWindow
 {
     private void InitWelcome()
     {
-        Usage.Follow(G.Get(Usage.Key) == "true");
+        FollowTelemetry();
         ContentRendered += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, async () =>
         {
             if (_settings.Reopen is { Length: > 0 } playing)
@@ -20,9 +20,9 @@ public partial class MainWindow
                 _settings.Save();
                 if (_player.Current == null && File.Exists(playing)) OpenPaths([playing]);
             }
-            // A first start that came with a file is for watching that file; the welcome and the question wait for the next one.
+            // A first start that came with a file is for watching that file; the welcome waits for the next one, and telemetry for the welcome.
             if (_settings.FirstRun && _player.Current == null) ShowWelcome();
-            else if (!_settings.FirstRun && _player.Current == null) AskAboutUsage();
+            else if (!_settings.FirstRun && _player.Current == null) TellAboutTelemetry();
             Updater.Tidy();
             // A version fetched earlier is offered again at each start; GitHub is asked once a day.
             if (!G.Bool("general.updates") || (!Updater.Waiting && DateTime.UtcNow - _settings.UpdateAsked < TimeSpan.FromDays(1))) return;
@@ -37,20 +37,24 @@ public partial class MainWindow
     {
         WelcomeDialog.Show(this, _settings, video => { if (video) AddVideoFolder(); else AddMusicFolder(); });
         _settings.FirstRun = false;
+        _settings.TelemetryShown = true;
         _settings.Save();
+        FollowTelemetry();
         RenderLibrary();
         if (Tone.Wanted(G.Get("general.theme")) != Tone.Light) RestartApp();
-        else AskAboutUsage();
     }
 
-    /// <summary>Asked once. Closing the question is a no.</summary>
-    private void AskAboutUsage()
+    /// <summary>Telemetry is on unless it was turned off, but nothing is counted or sent before the user was told about it.</summary>
+    private void FollowTelemetry() => Usage.Follow(G.Bool(Usage.Key) && _settings.TelemetryShown);
+
+    /// <summary>For those who had the app before it had telemetry, and never saw its switch in the welcome. Shown once.</summary>
+    private void TellAboutTelemetry()
     {
-        if (!Usage.Available || App.ReopenWith != null || G.Get(Usage.Key) != Usage.Unasked) return;
-        bool yes = UsageDialog.Ask(this);
-        G.Set(Usage.Key, yes);
+        if (!Usage.Available || App.ReopenWith != null || _settings.TelemetryShown) return;
+        if (UsageDialog.TurnedOff(this)) G.Set(Usage.Key, false);
+        _settings.TelemetryShown = true;
         _settings.Save();
-        Usage.Follow(yes);
+        FollowTelemetry();
     }
 
     /// <summary>Closes the window and opens it again with what was playing (the theme is read once, at the start).</summary>

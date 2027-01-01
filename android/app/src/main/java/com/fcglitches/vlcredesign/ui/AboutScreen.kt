@@ -99,25 +99,25 @@ internal fun UpdateStrip(vm: AppViewModel) {
     }
 }
 
-/** Asked once, never on the first start. Leaving it any way but Share is a no. */
+/** Shown once, before anything is sent. Leaving it any way but OK turns telemetry off. */
 @Composable
-internal fun UsageQuestion(vm: AppViewModel) {
+internal fun TelemetryNotice(vm: AppViewModel) {
     val open = rememberLinks(vm)
     VlcDialog(
-        title = "Help decide what gets fixed first?",
-        onDismiss = { vm.answerUsage(false) },
-        confirmLabel = "Share",
-        onConfirm = { vm.answerUsage(true) },
-        dismissLabel = "Don't share",
+        title = "Telemetry is on",
+        onDismiss = { vm.setTelemetry(false) },
+        confirmLabel = "OK",
+        onConfirm = { vm.setTelemetry(true) },
+        dismissLabel = "Turn off",
     ) {
         Text(
-            "The app can share which parts of it you use and where errors happen. It's anonymous, and never includes the names of your files, what you watch, links or searches.",
+            "The app counts which parts of it are used and where errors happen, so I can see what to fix first. It's anonymous, and never includes the names of your files, what you watch, links or searches.",
             style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg2,
         )
         Spacer(Modifier.height(12.dp))
-        Text("You can change this in Settings, under Your data.", style = MaterialTheme.typography.bodySmall, color = Vlc.Hint)
+        Text("You can turn it off at any time in Settings, under Your data.", style = MaterialTheme.typography.bodySmall, color = Vlc.Hint)
         if (!LocalTv.current) Box(Modifier.padding(top = 8.dp).tvFocus(4.dp).clickableNoRipple { open("privacy") }) {
-            Text("What is shared", style = MaterialTheme.typography.bodySmall, color = Vlc.Accent, modifier = Modifier.padding(vertical = 6.dp))
+            Text("What is sent", style = MaterialTheme.typography.bodySmall, color = Vlc.Accent, modifier = Modifier.padding(vertical = 6.dp))
         }
     }
 }

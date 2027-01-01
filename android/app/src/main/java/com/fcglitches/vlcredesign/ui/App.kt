@@ -210,7 +210,7 @@ fun App(vm: AppViewModel) {
         vm.addToPlaylist?.let { AddToPlaylistDialog(vm, it) }
         if (vm.showStreamDialog) StreamDialog(vm)
         vm.address?.let { AddressDialog(it) { vm.address = null } }
-        if (vm.askUsage && vm.hasPermission && !vm.playerOpen) UsageQuestion(vm)
+        if (!vm.settings.telemetryShown && vm.hasPermission && !vm.playerOpen) TelemetryNotice(vm)
         AppToast(vm, Modifier.align(Alignment.BottomCenter))
     }
 }

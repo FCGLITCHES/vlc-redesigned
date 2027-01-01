@@ -15,14 +15,11 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /**
- * Anonymous usage and errors, only after the user said yes ([Settings.shareUsage]). Counts which parts of the app are
+ * Telemetry: anonymous usage and errors, on until the user turns it off ([Settings.telemetry]). Counts which parts of the app are
  * used and keeps the kind and place of errors. Names come from the code, never from the user's files, links or texts;
  * an error's message is left out because it can hold a path. What is sent is listed on [PRIVACY_PAGE].
  */
 object Usage {
-    const val ASK = "ask"
-    const val YES = "yes"
-    const val NO = "no"
     const val PRIVACY_PAGE = "${BuildConfig.SITE}/privacy"
 
     private class Problem(val type: String, val at: List<String>, val fatal: Boolean, var n: Int)
@@ -35,15 +32,15 @@ object Usage {
     private val file by lazy { File(app.noBackupFilesDir, "usage.json") }
     private val worker = Executors.newSingleThreadScheduledExecutor { Thread(it, "usage").apply { isDaemon = true } }
     private var timer: ScheduledFuture<*>? = null
-    private var report: Report? = null // null while the user hasn't said yes
+    private var report: Report? = null // null while telemetry is off, or the user hasn't been told yet
     private var watching = false
     private val name = Regex("[a-z0-9][a-z0-9.-]{0,39}")
 
-    /** Follows the user's answer: starts counting, or stops and forgets everything not yet sent and the random number. */
+    /** Follows the setting: starts counting, or stops and forgets everything not yet sent and the random number. */
     @Synchronized
-    fun follow(context: Context, answer: String) {
+    fun follow(context: Context, settings: Settings) {
         app = context.applicationContext
-        val allowed = answer == YES
+        val allowed = settings.telemetry && settings.telemetryShown
         if (allowed == (report != null)) return
         timer?.cancel(false)
         timer = null

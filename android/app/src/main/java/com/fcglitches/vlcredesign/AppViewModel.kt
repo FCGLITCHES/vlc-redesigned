@@ -90,8 +90,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var properties by mutableStateOf<MediaEntry?>(null)
     var addToPlaylist by mutableStateOf<List<MediaRef>?>(null)
     var showStreamDialog by mutableStateOf(false)
-    /** Whether to ask about sharing usage once the screen is free. */
-    var askUsage by mutableStateOf(false)
     /** An address to open on another device. */
     var address by mutableStateOf<String?>(null)
     var message by mutableStateOf<String?>(null); private set
@@ -106,7 +104,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val resumeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> resumeEntries = resumeStore.all() }
 
     init {
-        Usage.follow(app, settings.shareUsage)
+        Usage.follow(app, settings)
         resumeStore.register(resumeListener)
         controllerFuture.addListener({
             val c = runCatching { controllerFuture.get() }.getOrNull() ?: return@addListener
@@ -144,10 +142,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    fun answerUsage(share: Boolean) {
-        askUsage = false
-        settings.shareUsage = if (share) Usage.YES else Usage.NO
-        Usage.follow(getApplication(), settings.shareUsage)
+    /** Called from the notice and from the switch in the settings; both show that telemetry exists. */
+    fun setTelemetry(on: Boolean) {
+        settings.telemetry = on
+        settings.telemetryShown = true
+        Usage.follow(getApplication(), settings)
     }
 
     /** Returns false when there was nothing to go back from. */

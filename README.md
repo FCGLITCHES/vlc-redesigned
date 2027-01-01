@@ -113,7 +113,9 @@ Each version is tried on Arch, Fedora, Debian, Ubuntu and openSUSE with GNOME's 
 
 ## Privacy
 
-There is no telemetry. What may go online is off until you choose it:
+From 1.2.0 (0.5.0 on Android), **telemetry** is on by default: which features are used and where errors happen, with a random number instead of a name. Never file names, links or searches. The app tells you before it sends anything, and you can turn it off there or later under **Settings → Privacy** (on Android, **Settings → Your data**). [Everything it sends](https://vlc.youssefbenaida.com/privacy). Versions up to 1.1.1 have none.
+
+The rest is up to you:
 
 - **Subtitles** ask OpenSubtitles with a fingerprint of the file, then its title.
 - **Lyrics** send the artist and title to LRCLIB when you press Search.

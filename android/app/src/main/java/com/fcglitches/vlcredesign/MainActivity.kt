@@ -55,8 +55,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
             handleIntent(intent)
-            vm.settings.starts++
-            vm.askUsage = vm.settings.shareUsage == Usage.ASK && vm.settings.starts > 1
         }
 
         lifecycle.addObserver(LifecycleEventObserver { _, event ->
