@@ -46,6 +46,7 @@ jobs:
         run: |
           mkdir out/distro-media
           ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=30:d=60 -f lavfi -i sine=330:d=60 -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac out/distro-media/film.mp4
+          ffmpeg -v error -f lavfi -i testsrc2=s=1920x1080:r=60:d=20 -c:v libx264 -preset veryfast -pix_fmt yuv420p out/distro-media/film60.mp4
           sed 's/avc1/zzz1/g' out/distro-media/film.mp4 > out/distro-media/bad.mp4
       - name: Publish
         run: |

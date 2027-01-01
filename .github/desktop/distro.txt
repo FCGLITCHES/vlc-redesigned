@@ -21,5 +21,12 @@ open film.mp4
 waitplaying 15000
 wait 1500
 stats
+# The hardest usual case: 1920x1080 with 60 pictures a second.
+open film60.mp4
+waitplaying 15000
+wait 1500
+counts
+wait 6000
+counts
 mark alive
 quit

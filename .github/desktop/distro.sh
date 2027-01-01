@@ -23,14 +23,15 @@ chmod 700 \$XDG_RUNTIME_DIR
 mutter --headless --wayland --virtual-monitor 1920x1080@60 -- bash -c 'FFMPEG=/home/tester/ffmpeg/bin/ffmpeg LD_LIBRARY_PATH=/home/tester/ffmpeg/lib bash /home/tester/seen.sh "$out" film fullscreen > "$out/seen.txt" 2>&1 & /home/tester/player.AppImage /home/tester/Videos/film.mp4 > "$out/app.txt" 2>&1; echo \$? > "$out/code.txt"' 2> "$out/compositor.txt"
 X
 chmod +x /home/tester/run.sh
-timeout 120 su tester -s /bin/bash -c 'dbus-run-session -- /home/tester/run.sh' || true
+timeout 140 su tester -s /bin/bash -c 'dbus-run-session -- /home/tester/run.sh' || true
 . /etc/os-release; echo "== $PRETTY_NAME, $sound: ended with $(cat "$out/code.txt" 2>/dev/null || echo nothing)"
 grep -aE ' (counts|stats|shot|drawing|not on this|no libVLC|unhandled|script|MARK .*alive)' "$out/trace.log" | cut -c1-420 || true; tail -5 "$out/app.txt"
 grep -qa 'alive' "$out/trace.log" && grep -qa 'script done' "$out/trace.log" || { echo "the player did not survive"; exit 1; }
 ! grep -qa 'timed out' "$out/trace.log" || { echo "a film did not start"; exit 1; }
 cat "$out/seen.txt"
 # What the player says it drew, and what a recording of its window shows, in the window and in full screen.
-grep -a ' counts ' "$out/trace.log" | sed 's/.*presented=\([0-9]*\).*/\1/' | paste - - | while read -r a b; do
-  echo "the player: $(( (b - a) / 6 )) of 30 pictures a second"; [ $(( b - a )) -ge 144 ] || exit 1
-done
+grep -a ' counts ' "$out/trace.log" | sed 's/.*presented=\([0-9]*\).*/\1/' | paste - - | { rate=30; n=0; while read -r a b; do
+  n=$((n + 1)); [ $n -lt 3 ] || rate=60
+  echo "the player: $(( (b - a) / 6 )) of $rate pictures a second"; [ $(( b - a )) -ge 144 ] || exit 1
+done; }
 [ "$(awk '/: seen/ && $3 >= 24' "$out/seen.txt" | wc -l)" = 2 ] || { echo "the film does not move as it should on the screen"; exit 1; }
