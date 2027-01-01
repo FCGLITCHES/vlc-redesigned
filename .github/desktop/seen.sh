@@ -5,6 +5,7 @@
 out=$1; shift
 for name in "$@"; do
   for _ in $(seq 480); do [ -e "$out/shot-$name.png" ] && break; sleep 0.25; done
+  # The rate is also given for what comes out (-r): left to guess it, ffmpeg sometimes took the clock's million a second.
   sleep 0.5; rate=60
   if [ "$(uname)" = Darwin ]; then
     # The whole screen, of which the window fills the middle.
@@ -18,7 +19,7 @@ for name in "$@"; do
       window60) rate=150;;
       full60)
         "${FFMPEG:-ffmpeg}" -nostdin -loglevel error -f x11grab -framerate 240 -video_size 768x16 -grab_x 576 -grab_y 532 -window_id $((id)) -i "$DISPLAY" -t 5 \
-          -vf "scale=12:1:flags=area,format=gray" -f rawvideo - 2>"$out/seen-$name.txt" | od -An -v -tu1 -w12 | awk -v n="$name" '
+          -vf "scale=12:1:flags=area,format=gray" -r 240 -f rawvideo - 2>"$out/seen-$name.txt" | od -An -v -tu1 -w12 | awk -v n="$name" '
           {v = 0; for (k = 1; k <= 12; k++) v += ($k > 127) * 2 ^ (k - 1); all++
            if (v != last || all == 1) {if (!(v in had)) {had[v]; count++}; if (all == 1) low = v; if (v > high) high = v; last = v; held = 0}
            if (++held > longest) longest = held}
@@ -31,7 +32,7 @@ for name in "$@"; do
     from=(-f x11grab -framerate $rate "${at[@]}" -window_id $((id)) -i "$DISPLAY")
   fi
   # Only the middle of the picture: the clock and the progress bar would count as movement.
-  "${FFMPEG:-ffmpeg}" -nostdin -loglevel error "${from[@]}" -t 4 -vf "$part" -f framemd5 - 2>"$out/seen-$name.txt" \
+  "${FFMPEG:-ffmpeg}" -nostdin -loglevel error "${from[@]}" -t 4 -vf "$part" -r $rate -f framemd5 - 2>"$out/seen-$name.txt" \
     | awk -v n="$name" '!/^#/ {all++; if ($NF != last) seen++; last = $NF} END {printf "%s: seen %d pictures a second (recorded %d)\n", n, seen / 4, all / 4}'
   cat "$out/seen-$name.txt"
 done
