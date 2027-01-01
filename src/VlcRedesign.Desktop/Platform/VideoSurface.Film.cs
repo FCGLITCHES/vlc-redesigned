@@ -161,15 +161,18 @@ public sealed partial class VideoSurface
                 if (_filmOwned) Free(ref _film);
                 _filmOwned = false;
                 // Pictures that wait are caught up with by drawing faster. A screen no faster than the film can't do that, and the
-                // picture would stay behind the sound: after two seconds one is left out, and another every half second.
+                // picture would stay behind the sound: after a second it jumps ahead, once, and every picture after that is shown.
                 if (_readyQueue.Count < 4 || _player?.Rate > 1.001f) _behind = 0;
                 else if (_behind == 0) _behind = Stopwatch.GetTimestamp();
-                else if (Stopwatch.GetElapsedTime(_behind).TotalSeconds > 2)
+                else if (Stopwatch.GetElapsedTime(_behind).TotalSeconds > 1)
                 {
-                    _behind += Stopwatch.Frequency / 2;
-                    _readyQueue.Dequeue();
-                    Interlocked.Increment(ref _uiReplaced);
-                    Diagnostics.Count(Counter.UiReplaced);
+                    _behind = 0;
+                    while (_readyQueue.Count > 2)
+                    {
+                        _readyQueue.Dequeue();
+                        Interlocked.Increment(ref _uiReplaced);
+                        Diagnostics.Count(Counter.UiReplaced);
+                    }
                 }
                 _shown = _readyQueue.Dequeue();
                 waiting = _readyQueue.Count;

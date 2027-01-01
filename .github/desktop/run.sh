@@ -33,7 +33,7 @@ play() {
   while kill -0 $pid 2>/dev/null; do
     sleep 0.25; waited=$((waited + 1))
     for s in "$OUT"/shot-*.png; do
-      local n; n=$(basename "$s"); n=${n#shot-}
+      local n=${s##*/shot-}   # no program for this: dozens a second would be started while the film plays
       [ -e "$s" ] && [ ! -e "$OUT/screen-$n" ] && photo "$OUT/screen-$n"
     done
     if [ $waited -gt $((limit * 4)) ]; then echo "still running after $limit s: stopped"; [ -z "${OPEN:-}" ] || pkill -9 VlcRedesign; kill -9 $pid; wait $pid 2>/dev/null; return 124; fi
