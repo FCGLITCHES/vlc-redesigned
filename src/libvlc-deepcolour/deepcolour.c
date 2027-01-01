@@ -1,5 +1,6 @@
 /* A libVLC 3 video converter for what its Direct3D 11 output can't draw itself: 4:2:2, 4:4:4 and 12-bit video with more
- * than 8 bits (camera .mov files, ProRes, H.264 High 4:2:2) to 16-bit RGBA, which it can.
+ * than 8 bits (camera .mov files, ProRes, H.264 High 4:2:2) to 16-bit RGBA, which it can. And 8-bit 4:2:2 and 4:4:4
+ * (screen recordings, MJPEG) to planar YUVA, where swscale managed 20 to 32 pictures a second at 4K.
  *
  * libVLC hands these to swscale, which took 130 ms for a 1080p picture on one core: 7 of 60 pictures a second were shown.
  * It also always used the BT.601 matrix. This one works on several cores with AVX2, keeps every bit, and uses the matrix
@@ -20,13 +21,14 @@ int poll(struct pollfd *, unsigned, int); /* named by an inline function in vlc_
 #define MIN_LINES 64
 
 struct slice { const struct frame *f; int from, to; };
+enum way { RGB_C, RGB_AVX2, PLANAR };
 
 struct frame
 {
     const uint8_t *src[3];
     int pitch[3];
-    uint8_t *dst;
-    int dst_pitch, width, sub_w, sub_h, last_c_row;
+    uint8_t *dst[4];
+    int dst_pitch[4], width, sub_w, sub_h, last_c_row;
     /* rgb = y * luma + offset + chroma, all on the 0..65535 scale of the output */
     float luma, offset[3], rv, gu, gv, bu;
 };
@@ -36,7 +38,7 @@ struct filter_sys_t
     PTP_WORK work[MAX_SLICES];
     struct slice slice[MAX_SLICES];
     int slices, bits, sub_w, sub_h;
-    bool avx2;
+    enum way way;
 };
 
 static inline uint16_t clip(float v) { return v <= 0 ? 0 : v >= 65535 ? 65535 : (uint16_t)(v + .5f); }
@@ -108,8 +110,43 @@ static void line_avx2(const struct frame *f, const uint16_t *y, const uint16_t *
     line_c(f, y, u, v, d, x);
 }
 
-static void run_slice(const struct slice *s, bool avx2)
+/* 8 bits: 4:2:2 gets a colour for every pixel, the average of both neighbours on the odd ones. SSE2 is always there. */
+static void widen(uint8_t *d, const uint8_t *c, int width)
 {
+    int x = 0, last = (width - 1) >> 1;
+    for (; x + 34 <= width; x += 32)
+    {
+        __m128i a = _mm_loadu_si128((const __m128i *)(c + (x >> 1))), m = _mm_avg_epu8(a, _mm_loadu_si128((const __m128i *)(c + (x >> 1) + 1)));
+        _mm_storeu_si128((__m128i *)(d + x), _mm_unpacklo_epi8(a, m));
+        _mm_storeu_si128((__m128i *)(d + x + 16), _mm_unpackhi_epi8(a, m));
+    }
+    for (; x < width; x++)
+    {
+        int i = x >> 1;
+        d[x] = x & 1 ? (c[i] + c[i < last ? i + 1 : last] + 1) >> 1 : c[i];
+    }
+}
+
+static void run_planes(const struct slice *s)
+{
+    const struct frame *f = s->f;
+    for (int row = s->from; row < s->to; row++)
+    {
+        memcpy(f->dst[0] + row * (ptrdiff_t)f->dst_pitch[0], f->src[0] + row * (ptrdiff_t)f->pitch[0], f->width);
+        for (int p = 1; p < 3; p++)
+        {
+            uint8_t *d = f->dst[p] + row * (ptrdiff_t)f->dst_pitch[p];
+            const uint8_t *c = f->src[p] + row * (ptrdiff_t)f->pitch[p];
+            if (f->sub_w) widen(d, c, f->width);
+            else memcpy(d, c, f->width);
+        }
+        memset(f->dst[3] + row * (ptrdiff_t)f->dst_pitch[3], 255, f->width);
+    }
+}
+
+static void run_slice(const struct slice *s, enum way way)
+{
+    if (way == PLANAR) { run_planes(s); return; }
     const struct frame *f = s->f;
     for (int row = s->from; row < s->to; row++)
     {
@@ -117,14 +154,15 @@ static void run_slice(const struct slice *s, bool avx2)
         const uint16_t *y = (const uint16_t *)(f->src[0] + row * (ptrdiff_t)f->pitch[0]);
         const uint16_t *u = (const uint16_t *)(f->src[1] + c * (ptrdiff_t)f->pitch[1]);
         const uint16_t *v = (const uint16_t *)(f->src[2] + c * (ptrdiff_t)f->pitch[2]);
-        uint16_t *d = (uint16_t *)(f->dst + row * (ptrdiff_t)f->dst_pitch);
-        if (avx2) line_avx2(f, y, u, v, d);
+        uint16_t *d = (uint16_t *)(f->dst[0] + row * (ptrdiff_t)f->dst_pitch[0]);
+        if (way == RGB_AVX2) line_avx2(f, y, u, v, d);
         else line_c(f, y, u, v, d, 0);
     }
 }
 
-static void CALLBACK work_avx2(PTP_CALLBACK_INSTANCE i, void *p, PTP_WORK w) { (void)i; (void)w; run_slice(p, true); }
-static void CALLBACK work_c(PTP_CALLBACK_INSTANCE i, void *p, PTP_WORK w) { (void)i; (void)w; run_slice(p, false); }
+static void CALLBACK work_avx2(PTP_CALLBACK_INSTANCE i, void *p, PTP_WORK w) { (void)i; (void)w; run_slice(p, RGB_AVX2); }
+static void CALLBACK work_c(PTP_CALLBACK_INSTANCE i, void *p, PTP_WORK w) { (void)i; (void)w; run_slice(p, RGB_C); }
+static void CALLBACK work_planes(PTP_CALLBACK_INSTANCE i, void *p, PTP_WORK w) { (void)i; (void)w; run_slice(p, PLANAR); }
 
 static picture_t *Convert(filter_t *filter, picture_t *in)
 {
@@ -133,10 +171,10 @@ static picture_t *Convert(filter_t *filter, picture_t *in)
     if (out == NULL) { picture_Release(in); return NULL; }
 
     const video_format_t *fmt = &filter->fmt_in.video;
-    int width = __MIN(fmt->i_x_offset + fmt->i_visible_width, (unsigned)out->p[0].i_pitch / 8);
+    int width = __MIN(fmt->i_x_offset + fmt->i_visible_width, (unsigned)out->p[0].i_pitch / out->p[0].i_pixel_pitch);
     int height = __MIN(fmt->i_y_offset + fmt->i_visible_height, (unsigned)out->p[0].i_lines);
     height = __MIN(height, in->p[0].i_lines);
-    width = __MIN(width, in->p[0].i_pitch / 2);
+    width = __MIN(width, in->p[0].i_pitch / (sys->way == PLANAR ? 1 : 2));
 
     float kr = .2126f, kb = .0722f;
     if (fmt->space == COLOR_SPACE_BT2020) { kr = .2627f; kb = .0593f; }
@@ -149,11 +187,16 @@ static picture_t *Convert(filter_t *filter, picture_t *in)
     struct frame f = {
         .src = { in->p[0].p_pixels, in->p[1].p_pixels, in->p[2].p_pixels },
         .pitch = { in->p[0].i_pitch, in->p[1].i_pitch, in->p[2].i_pitch },
-        .dst = out->p[0].p_pixels, .dst_pitch = out->p[0].i_pitch, .width = width,
+        .width = width,
         .sub_w = sys->sub_w, .sub_h = sys->sub_h, .last_c_row = in->p[1].i_lines - 1,
         .luma = luma, .rv = 2 * (1 - kr) * col, .bu = 2 * (1 - kb) * col,
         .gu = -2 * (1 - kb) * kb / kg * col, .gv = -2 * (1 - kr) * kr / kg * col,
     };
+    for (int i = 0; i < out->i_planes && i < 4; i++)
+    {
+        f.dst[i] = out->p[i].p_pixels;
+        f.dst_pitch[i] = out->p[i].i_pitch;
+    }
     f.offset[0] = -black * luma - mid * f.rv;
     f.offset[1] = -black * luma - mid * (f.gu + f.gv);
     f.offset[2] = -black * luma - mid * f.bu;
@@ -162,7 +205,7 @@ static picture_t *Convert(filter_t *filter, picture_t *in)
     for (int i = 0; i < n; i++)
         sys->slice[i] = (struct slice){ &f, (int)((int64_t)height * i / n), (int)((int64_t)height * (i + 1) / n) };
     for (int i = 1; i < n; i++) SubmitThreadpoolWork(sys->work[i]);
-    run_slice(&sys->slice[0], sys->avx2);
+    run_slice(&sys->slice[0], sys->way);
     for (int i = 1; i < n; i++) WaitForThreadpoolWorkCallbacks(sys->work[i], FALSE);
 
     picture_CopyProperties(out, in);
@@ -181,7 +224,7 @@ static int Open(vlc_object_t *obj)
 {
     filter_t *filter = (filter_t *)obj;
     const video_format_t *in = &filter->fmt_in.video, *out = &filter->fmt_out.video;
-    if (out->i_chroma != VLC_CODEC_RGBA64 || in->i_width != out->i_width || in->i_height != out->i_height
+    if (in->i_width != out->i_width || in->i_height != out->i_height
         || in->orientation != out->orientation)
         return VLC_EGENERIC;
 
@@ -193,15 +236,18 @@ static int Open(vlc_object_t *obj)
         case VLC_CODEC_I422_12L: bits = 12; sub_w = 1; break;
         case VLC_CODEC_I444_10L: case VLC_CODEC_YUVA_444_10L: bits = 10; break;
         case VLC_CODEC_I444_12L: case VLC_CODEC_YUVA_444_12L: bits = 12; break;
+        case VLC_CODEC_I422: case VLC_CODEC_J422: bits = 8; sub_w = 1; break;
+        case VLC_CODEC_I444: case VLC_CODEC_J444: bits = 8; break;
         default: return VLC_EGENERIC;
     }
+    if (out->i_chroma != (bits == 8 ? VLC_CODEC_YUVA : VLC_CODEC_RGBA64)) return VLC_EGENERIC;
 
     filter_sys_t *sys = calloc(1, sizeof(*sys));
     if (sys == NULL) return VLC_ENOMEM;
     sys->bits = bits;
     sys->sub_w = sub_w;
     sys->sub_h = sub_h;
-    sys->avx2 = IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE);
+    sys->way = bits == 8 ? PLANAR : IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE) ? RGB_AVX2 : RGB_C;
     SYSTEM_INFO si;
     GetSystemInfo(&si);
     /* Half the processor at most: the same picture also has to be decoded. */
@@ -209,19 +255,19 @@ static int Open(vlc_object_t *obj)
     sys->slices = 1;
     for (int i = 1; i < want; i++)
     {
-        sys->work[i] = CreateThreadpoolWork(sys->avx2 ? work_avx2 : work_c, &sys->slice[i], NULL);
+        sys->work[i] = CreateThreadpoolWork(sys->way == PLANAR ? work_planes : sys->way == RGB_AVX2 ? work_avx2 : work_c, &sys->slice[i], NULL);
         if (sys->work[i] == NULL) break;
         sys->slices = i + 1;
     }
     filter->p_sys = sys;
     filter->pf_video_filter = Convert;
-    msg_Dbg(filter, "deepcolour: %4.4s, %d bits, %d slices, avx2 %d, space %d, full range %d",
-        (const char *)&in->i_chroma, bits, sys->slices, sys->avx2, in->space, in->b_color_range_full);
+    msg_Dbg(filter, "deepcolour: %4.4s, %d bits, %d slices, way %d, space %d, full range %d",
+        (const char *)&in->i_chroma, bits, sys->slices, sys->way, in->space, in->b_color_range_full);
     return VLC_SUCCESS;
 }
 
 vlc_module_begin()
-    set_description("Fast 10 and 12-bit 4:2:2 and 4:4:4 to RGB")
+    set_description("Fast 4:2:2 and 4:4:4 for the Direct3D 11 output")
     set_capability("video converter", 200)
     set_callbacks(Open, Close)
 vlc_module_end()
