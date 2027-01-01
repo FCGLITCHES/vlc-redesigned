@@ -36,6 +36,7 @@ public partial class MainWindow
     /// </summary>
     private void SyncVideoRoute()
     {
+        _player.SetNativeTurn(Video.Rotation, Video.FlipHorizontal, Video.FlipVertical);
         _player.SetNativeView(Video.AspectRatio, Video.CropRatio, Video.Zoom * VisualTreeHelper.GetDpi(this).DpiScaleX);
         if (_player.Current == null) return;
         _routeTimer.Stop();
@@ -130,7 +131,18 @@ public partial class MainWindow
         IntPtr old = SelectObject(dc, bmp);
         try
         {
-            if (!PrintWindow(_nativeVideo, dc, 2)) return null;
+            if (SystemFeatures.GraphicsCard)
+            {
+                if (!PrintWindow(_nativeVideo, dc, 2)) return null;
+            }
+            else
+            {
+                // Drawn with GDI: it is in the window itself, where DWM has nothing separate to give.
+                IntPtr from = GetDC(_nativeVideo);
+                bool copied = from != IntPtr.Zero && BitBlt(dc, 0, 0, w, h, from, 0, 0, 0x00CC0020);
+                if (from != IntPtr.Zero) ReleaseDC(_nativeVideo, from);
+                if (!copied) return null;
+            }
             SelectObject(dc, old);
             old = IntPtr.Zero;
             var image = Imaging.CreateBitmapSourceFromHBitmap(bmp, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
@@ -171,7 +183,8 @@ public partial class MainWindow
         _player.CallbackRequired = () =>
         {
             var v = _settings.Video;
-            return v.Rotation != 0 || v.Flip != 0 || v.Sharpen > 0 || v.Banding > 0 || v.FilmGrain > 0;
+            // Without a graphics card the output is our own and turns the picture itself.
+            return (v.Rotation != 0 || v.Flip != 0) && SystemFeatures.GraphicsCard || v.Sharpen > 0 || v.Banding > 0 || v.FilmGrain > 0;
         };
         _routeTimer.Tick += OnRouteTimer;
         _player.RouteChanging = HoldVideoPicture;

@@ -110,8 +110,11 @@ public sealed partial class VideoSurface : DrawnElement
     /// is held to 1920x1080 (the long side to 1920) when that size would not keep up: with sharpen, banding or
     /// grain on (they touch every output pixel several times), at a frame rate over the budget, or at an unknown one.
     /// </summary>
-    private static (int Width, int Height) OutputLimit(int width, int height, bool effects, double rate)
+    private (int Width, int Height) OutputLimit(int width, int height, bool effects, double rate)
     {
+        // Without a graphics card WPF stretches every picture on the processor, which cost more than the effects themselves
+        // (1080p60 sharpened showed 24 of 60 pictures a second, 2027-01-01): the converter aims at the size it is shown at.
+        if (_shownSize is { } shown) return shown;
         var display = DisplayLimit();
 #if DESKTOP_PORT
         if (!effects && CardColours.FullDetail) return display; // the processor only copies
@@ -120,6 +123,19 @@ public sealed partial class VideoSurface : DrawnElement
         if (VideoRoute.AboveFullHd(ow, oh) && (effects || rate <= 0 || (double)ow * oh * rate > PixelRateBudget))
             return width >= height ? (1920, 1080) : (1080, 1920);
         return display;
+    }
+
+    // In screen pixels, as the film lies before it is turned; null with a graphics card, which stretches for nothing, and while zoomed.
+    private (int Width, int Height)? _shownSize;
+
+    private void NoteShownSize()
+    {
+#if !DESKTOP_PORT
+        if (SystemFeatures.GraphicsCard) return;
+        double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        int w = (int)Math.Round(ActualWidth * dpi), h = (int)Math.Round(ActualHeight * dpi);
+        _shownSize = Zoom > 0 || w < 64 || h < 64 ? null : Rotation % 180 == 0 ? (w, h) : (h, w);
+#endif
     }
 
     private static (int Width, int Height) DisplayLimit()
@@ -628,8 +644,9 @@ public sealed partial class VideoSurface : DrawnElement
             var bounds = new Rect(0, 0, ActualWidth, ActualHeight);
             if (_nativeSize.Width > 0)
             {
-                double scale = Math.Min(bounds.Width / _nativeSize.Width, bounds.Height / _nativeSize.Height);
-                double width = _nativeSize.Width * scale, height = _nativeSize.Height * scale;
+                var film = Rotation % 180 == 0 ? _nativeSize : new Size(_nativeSize.Height, _nativeSize.Width);
+                double scale = Math.Min(bounds.Width / film.Width, bounds.Height / film.Height);
+                double width = film.Width * scale, height = film.Height * scale;
                 return new Rect((bounds.Width - width) / 2, (bounds.Height - height) / 2, width, height);
             }
             if (_bitmap == null || bounds.Width <= 0 || bounds.Height <= 0) return bounds;
@@ -662,6 +679,7 @@ public sealed partial class VideoSurface : DrawnElement
     {
         var bounds = new Rect(0, 0, ActualWidth, ActualHeight);
         if (bounds.Width <= 0 || bounds.Height <= 0) return;
+        NoteShownSize();
 
         double r = CornerRadius;
         if (r > 0) dc.PushClip(new RectangleGeometry(bounds, r, r));
@@ -677,8 +695,24 @@ public sealed partial class VideoSurface : DrawnElement
             // The whole bitmap, including any padding past the visible picture (clipped below).
             double padX = _pictureSize.Width / visible.Width, padY = _pictureSize.Height / visible.Height;
             var (w, h, fw, fh, _) = PictureSize(bounds);
+            double left = bounds.Width / 2, top = bounds.Height / 2;
+            if (_shownSize != null)
+            {
+                // Made for this size: pixel on pixel, which WPF copies instead of stretching.
+                double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+                bool fits = Math.Abs(fw * padX * dpi - _bitmap.PixelWidth) < 2.5 && Math.Abs(fh * padY * dpi - _bitmap.PixelHeight) < 2.5;
+                RenderOptions.SetBitmapScalingMode(this, fits ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.Linear);
+                if (fits)
+                {
+                    w *= _bitmap.PixelWidth / dpi / (fw * padX); h *= _bitmap.PixelHeight / dpi / (fh * padY);
+                    fw = _bitmap.PixelWidth / dpi; fh = _bitmap.PixelHeight / dpi;
+                    padX = padY = 1;
+                    left = Math.Floor((left - fw / 2) * dpi) / dpi + fw / 2;
+                    top = Math.Floor((top - fh / 2) * dpi) / dpi + fh / 2;
+                }
+            }
 
-            dc.PushTransform(new TranslateTransform(bounds.Width / 2, bounds.Height / 2));
+            dc.PushTransform(new TranslateTransform(left, top));
             dc.PushTransform(new RotateTransform(Rotation));
             dc.PushTransform(new ScaleTransform(FlipHorizontal ? -1 : 1, FlipVertical ? -1 : 1));
             dc.PushClip(new RectangleGeometry(new Rect(-w / 2, -h / 2, w, h)));

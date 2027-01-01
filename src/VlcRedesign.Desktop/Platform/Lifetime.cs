@@ -132,6 +132,8 @@ namespace VlcRedesign.Services
         public static bool Tray => false;
         public static bool OtherAudio => false;
         public static bool NativeVideo => false;
+        /// <summary>Only asked where libVLC draws by itself.</summary>
+        public static bool GraphicsCard => true;
         public static bool FFmpeg => Platform.FFmpegLoader.Available;
         public static bool RaisePriority => false;
 

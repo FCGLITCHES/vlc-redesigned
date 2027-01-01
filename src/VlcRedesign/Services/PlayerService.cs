@@ -263,6 +263,7 @@ public sealed partial class PlayerService : IDisposable
         _decoderWatchEnd.Tick += (_, _) => WatchDecoder(false);
         _judge.Tick += (_, _) => OnJudge();
         _oneThreadCheck.Tick += (_, _) => OnOneThreadCheck();
+        _keepUp.Tick += (_, _) => OnKeepUp();
         _stereoHold.Tick += (_, _) => OnStereoHoldTick();
         _muteCheck.Tick += (_, _) => OnMuteCheck();
         _settle.Tick += (_, _) => OnSettleTick();
@@ -946,15 +947,19 @@ public sealed partial class PlayerService : IDisposable
             && !(ItemOptions.TryGetValue(path, out var own) && ChoosesDecoder(own));
         if (software) media.AddOption(":avcodec-hw=none");
         else if (chosen == null && !choose) media.AddOption(":avcodec-hw=" + SystemFeatures.HardwareDecoder);
+        bool card = SystemFeatures.GraphicsCard;
+        if (!card) media.AddOption(chosen = ":avcodec-hw=none");
         _judged = null;
         _hardwareActive = !software && !choose && (chosen ?? SystemFeatures.HardwareDecoder) is not (":avcodec-hw=none" or "none");
         if (!_hardwareActive && SystemFeatures.SoftwareDecoding is { } plain) media.AddOption(plain);
         // libVLC's hurry-up (skip and withhold pictures once the decoder runs late) never recovered 4K60 hardware decoding
         // after a 600 ms stall: 13-14 pictures a second for as long as it played. Without it the late pictures are
         // dropped by the video output and playback is back to 60 within a second. Kept for software decoding, where
-        // it is what lets an overloaded decoder catch up (tmp/validation/step07/stall-*). Not on Linux and Mac: on an
-        // overloaded laptop it showed 1 picture of 10-bit 4K in six seconds, and without it 104 (2027-01-02).
-        if (_hardwareActive || SystemFeatures.NeverHurry) media.AddOption(":no-avcodec-hurry-up");
+        // it is what lets an overloaded decoder catch up (tmp/validation/step07/stall-*). Asking for the graphics card does
+        // not mean it will decode: a kind of video it left to the processor before counts as software. Not on Linux and Mac: on
+        // an overloaded laptop it showed 1 picture of 10-bit 4K in six seconds, and without it 104 (2027-01-02).
+        if (SystemFeatures.NeverHurry || (_hardwareActive && !(VideoColor.Known(path) is { } seen && ProcessorKinds.Contains(seen.Kind)))) media.AddOption(":no-avcodec-hurry-up");
+        LightenDecoding(media, path);
         _hardwareDecoder = null;
         VideoTrackInfo = null;
         AudioTrackInfo = null;
@@ -1019,7 +1024,6 @@ public sealed partial class PlayerService : IDisposable
             {
                 // Subtitle compositing belongs to the native output and does not require a software decoder.
                 media.AddOption(chosen ?? ":avcodec-hw=" + SystemFeatures.HardwareDecoder);
-                media.AddOption(":vout=direct3d11");
                 SetOutputHdrMode(hdrMode);
                 _hardwareActive = chosen != ":avcodec-hw=none";
                 UseOneThread(media, path);
@@ -1042,6 +1046,7 @@ public sealed partial class PlayerService : IDisposable
                 _liveHdrMode = hdrMode;
                 Surface.Detach(_player);
                 _player.Hwnd = target;
+                if (native && !card) DrawOnProcessor();
                 if (!native) Surface.Attach(_player);
                 _player.EnableMouseInput = false;
                 _player.EnableKeyInput = false;
@@ -1127,7 +1132,6 @@ public sealed partial class PlayerService : IDisposable
                 {
                     // Subtitle compositing belongs to the native output and does not require a software decoder.
                     media.AddOption(chosen ?? ":avcodec-hw=" + SystemFeatures.HardwareDecoder);
-                    media.AddOption(":vout=direct3d11");
                     SetOutputHdrMode(hdrMode);
                     _hardwareActive = chosen != ":avcodec-hw=none";
                     UseOneThread(media, path);
@@ -1145,6 +1149,7 @@ public sealed partial class PlayerService : IDisposable
                     _liveHdrMode = hdrMode;
                     Surface.Detach(_player);
                     _player.Hwnd = target;
+                    if (native && !card) DrawOnProcessor();
                     if (!native) Surface.Attach(_player);
                     _player.EnableMouseInput = false;
                     _player.EnableKeyInput = false;
@@ -1264,6 +1269,32 @@ public sealed partial class PlayerService : IDisposable
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { Diagnostics.Note("HDR mode: " + ex.Message); }
         finally { Marshal.FreeCoTaskMem(value); }
+    }
+
+    /// <summary>Our own output for the processor, libVLC's choice if it can't start. Setting the window resets this, so it comes after.</summary>
+    private void DrawOnProcessor()
+    {
+        IntPtr name = Marshal.StringToCoTaskMemUTF8("cpudraw,any");
+        try
+        {
+            int error = VarSetChecked(_player.NativeReference, "vout", 0x0040, name);
+            if (error != 0) Diagnostics.Note("processor output refused: " + error);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { Diagnostics.Note("processor output: " + ex.Message); }
+        finally { Marshal.FreeCoTaskMem(name); }
+    }
+
+    /// <summary>Turns and mirrors the native picture; only the output for the processor can (it looks at this before every picture).</summary>
+    public void SetNativeTurn(int degrees, bool mirrored, bool upsideDown)
+    {
+        if (SystemFeatures.GraphicsCard) return;
+        try
+        {
+            const int number = 0x0030;   // VLC_VAR_INTEGER
+            _ = VarCreate(_player.NativeReference, "cpudraw-turn", number);
+            _ = VarSetChecked(_player.NativeReference, "cpudraw-turn", number, (degrees / 90 & 3) | (mirrored ? 4 : 0) | (upsideDown ? 8 : 0));
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { Diagnostics.Note("turn: " + ex.Message); }
     }
 
     [DllImport("libvlccore", EntryPoint = "var_Create", CallingConvention = CallingConvention.Cdecl)]
@@ -1964,6 +1995,65 @@ public sealed partial class PlayerService : IDisposable
         Reload();
     }
 
+    /// <summary>The kinds of video the graphics card left to the processor although it was asked; kept in the settings.</summary>
+    public List<string> ProcessorKinds { get; set; } = [];
+
+    // How much work the processor is spared for a video it can't keep up with, until the app closes: 1 no deblocking of
+    // pictures nothing else is made from, 2 none at all. Not kept in the settings: the computer may just have been busy.
+    private readonly Dictionary<string, int> _lighter = [];
+    private readonly DispatcherTimer _keepUp = new() { Interval = TimeSpan.FromSeconds(1) };
+    private (long At, int Shown, int Lost) _keepUpFrom;
+    private int _behind;
+
+    private string? Load(string path) => VideoColor.Known(path) is { Kind.Length: > 0 } v ? $"{v.Kind} {Math.Round(FrameRates.GetValueOrDefault(path))}" : null;
+
+    /// <summary>
+    /// 4K30 H.264 on two processor threads: 17.6 pictures a second with libVLC's hurry-up switched off, 20.2 with it, 28.2
+    /// without deblocking the pictures no other is made from, 29.8 without any (2027-01-01).
+    /// </summary>
+    private void LightenDecoding(Media media, string path)
+    {
+        _keepUpFrom = default;
+        _behind = 0;
+        if (SystemFeatures.NativeVideo) _keepUp.Start();
+        if (Load(path) is { } load && _lighter.TryGetValue(load, out int step) && !MediaOptions.Any(o => o.StartsWith(":avcodec-skiploopfilter=", StringComparison.Ordinal)))
+            media.AddOption(":avcodec-skiploopfilter=" + (step == 1 ? 1 : 4));
+    }
+
+    // Once a second: does the processor, if it is the one decoding, keep up with the video?
+    private void OnKeepUp()
+    {
+        if (State is PlaybackState.Idle or PlaybackState.Ended or PlaybackState.Error || _disposed) { _keepUp.Stop(); return; }
+        long now = Environment.TickCount64;
+        if (_hardwareDecoder != null || Current is not { } path || _media?.Statistics is not { } s) { _keepUp.Stop(); return; }
+        var from = _keepUpFrom;
+        _keepUpFrom = (now, s.DisplayedPictures, s.LostPictures);
+        if (!NativeOutput || State != PlaybackState.Playing || _settling || s.DecodedVideo == 0 || now - ItemOpenedTick < 1500 || now - LastSeekTick < 1500)
+        {
+            _keepUpFrom = default;
+            _behind = 0;
+            return;
+        }
+        if (_hardwareActive && VideoColor.Known(path) is { Kind.Length: > 0 } video && !ProcessorKinds.Contains(video.Kind))
+        {
+            Diagnostics.Note("the graphics card was asked, the processor decodes: " + video.Kind);
+            ProcessorKinds.Add(video.Kind);
+            HardwareKinds.Remove(video.Kind);
+        }
+        double rate = FrameRates.GetValueOrDefault(path);
+        if (from.At == 0 || rate <= 0 || _player.Rate > 1.01f) return;
+        double due = rate * (now - from.At) / 1000 * _player.Rate;
+        int shown = s.DisplayedPictures - from.Shown, lost = s.LostPictures - from.Lost;
+        bool behind = shown < due * .9 && lost > due * .02;
+        _behind = behind ? _behind + (shown < due * .7 ? 2 : 1) : Math.Max(0, _behind - 1);
+        if (_behind < 3 || Load(path) is not { } load) return;
+        int step = _lighter.GetValueOrDefault(load);
+        if (step >= 2) { _keepUp.Stop(); return; }
+        _lighter[load] = step + 1;
+        Diagnostics.Note(FormattableString.Invariant($"the processor is behind ({shown} of {due:0} pictures): lighter decoding, step {step + 1}"));
+        Reload();
+    }
+
     /// <summary>Starts or stops reading libVLC's log for this item's decoder report (UI thread only).</summary>
     private void WatchDecoder(bool on)
     {
@@ -2018,7 +2108,11 @@ public sealed partial class PlayerService : IDisposable
             if (generation == _generation)
                 VideoColor.Read(Current)?.ContinueWith(read =>
                 {
-                    if (read.Result is { Kind.Length: > 0 } video) Post(() => { if (!HardwareKinds.Contains(video.Kind)) HardwareKinds.Add(video.Kind); });
+                    if (read.Result is { Kind.Length: > 0 } video) Post(() =>
+                    {
+                        if (!HardwareKinds.Contains(video.Kind)) HardwareKinds.Add(video.Kind);
+                        ProcessorKinds.Remove(video.Kind);
+                    });
                 }, TaskContinuationOptions.OnlyOnRanToCompletion);
         });
     }

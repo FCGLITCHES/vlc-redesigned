@@ -66,6 +66,8 @@ public sealed class AppSettings
     public bool TelemetryShown { get; set; }
     /// <summary>See PlayerService.HardwareKinds.</summary>
     public List<string> HardwareKinds { get; set; } = [];
+    /// <summary>See PlayerService.ProcessorKinds.</summary>
+    public List<string> ProcessorKinds { get; set; } = [];
 
     /// <summary>What was playing when the app closed to be updated; opened again once, by the new version.</summary>
     public string Reopen { get; set; } = "";
