@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using VlcRedesign.Services;
 using System.Windows.Media;
 using VlcRedesign.Controls;
 
@@ -20,7 +21,9 @@ public partial class MainWindow
 {
     private List<ShortcutAction>? _shortcuts;
 
-    private List<ShortcutAction> Shortcuts => _shortcuts ??=
+    private List<ShortcutAction> Shortcuts => _shortcuts ??= AllShortcuts.Where(a => SystemFeatures.ScreenCapture || a.Id is not ("capture" or "screenshot" or "screenrecord")).ToList();
+
+    private List<ShortcutAction> AllShortcuts =>
     [
         new("fullscreen", "Basic", "Toggle fullscreen", "F", ToggleFullscreen),
         new("escape", "Basic", "Exit fullscreen / close dialog", "Escape", () => { }, Fixed: true),

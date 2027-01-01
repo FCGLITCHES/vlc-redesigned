@@ -36,8 +36,8 @@ public static class Kit
     public static readonly Brush Fg2 = Frozen("#8F8F8F");
     public static readonly Brush Fg3 = Frozen("#6B6B6B");
     public static readonly Brush Hover = Frozen("#0FFFFFFF");
-    public static readonly FontFamily Inter = new(new Uri("pack://application:,,,/"), "./Assets/Fonts/#Inter");
-    private static readonly FontFamily SystemUi = new("Segoe UI");
+    public static readonly FontFamily Inter = Services.SystemFeatures.Inter();
+    private static readonly FontFamily SystemUi = new(Services.SystemFeatures.SystemFont);
 
     /// <summary>
     /// Inter for text it covers. Hebrew and Arabic names (common in the library) go straight to Segoe UI: Inter has no
@@ -62,7 +62,7 @@ public static class Kit
         Color c;
         try { c = (Color)ColorConverter.ConvertFromString(hex ?? "")!; }
         catch (Exception e) when (e is FormatException or NotSupportedException or NullReferenceException) { return; }
-        c.A = 255;
+        c = Color.FromRgb(c.R, c.G, c.B);
         // On light surfaces the accent is just as bright: the knob has no darker shade and the dim fill is a pale one.
         var dim = Tone.Light ? Tint(c, 0.2) : Scale(c, 0.26);
         Accent.Color = c;

@@ -15,7 +15,7 @@ internal static class VideoRoute
     public static bool Native(int width, int height, bool needsGpu = false) => Forced switch
     {
         "callback" => false,
-        _ => width > 0 && height > 0,
+        _ => SystemFeatures.NativeVideo && width > 0 && height > 0,
     };
 
     /// <summary>

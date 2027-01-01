@@ -158,7 +158,7 @@ public partial class MainWindow
             Child = Kit.Icon("ui-folder-active", 24), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 16, 0),
         };
         var title = Kit.Text("Set up your library", 15, Kit.Fg1, FontWeights.SemiBold);
-        var body = Kit.Text("The library looks in Windows' Videos and Music folders. Add the folders where you keep media and they're sorted into Videos, Albums, Artists and Genres.", 13, Kit.Fg2);
+        var body = Kit.Text(SystemFeatures.Words("The library looks in Windows' Videos and Music folders. Add the folders where you keep media and they're sorted into Videos, Albums, Artists and Genres."), 13, Kit.Fg2);
         body.TextWrapping = TextWrapping.Wrap;
         body.TextTrimming = TextTrimming.None;
         body.Margin = new Thickness(0, 4, 0, 14);
@@ -185,7 +185,7 @@ public partial class MainWindow
         return new Border
         {
             Child = row, Padding = new Thickness(18), CornerRadius = new CornerRadius(14),
-            Background = new LinearGradientBrush(Tone.Of("#2A1A0B"), Tone.Of("#151515"), 0),
+            Background = Brushwork.Linear(Tone.Of("#2A1A0B"), Tone.Of("#151515"), 0),
         };
     }
 

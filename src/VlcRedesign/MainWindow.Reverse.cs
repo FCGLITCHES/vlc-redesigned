@@ -1,3 +1,4 @@
+using System.Windows.Threading;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Windows.Media;
@@ -176,7 +177,7 @@ public partial class MainWindow
         return true;
     }
 
-    private System.Windows.Threading.DispatcherTimer? _reverseRoute;
+    private DispatcherTimer? _reverseRoute;
 
     /// <summary>
     /// Reverse draws its frames through the app's converter, and the picture is normally on the GPU route:
@@ -192,7 +193,7 @@ public partial class MainWindow
         if (!_player.HoldCallbackRoute()) return;
         ShowOsd("Preparing reverse…");
         long started = Stopwatch.GetTimestamp(), settled = 0, frames = 0;
-        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
         _reverseRoute = timer;
         timer.Tick += (_, _) =>
         {

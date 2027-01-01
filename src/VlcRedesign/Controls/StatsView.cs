@@ -53,7 +53,7 @@ public enum DecoderKind { Unknown, Hardware, Software }
 /// gauges and the decoder that libVLC reported, and an audio-buffer strip. Every section uses a different device;
 /// nothing is a ruled list. <see cref="Compact"/> keeps only the header strip for small pictures (mini player).
 /// </summary>
-public sealed class StatsView : FrameworkElement
+public sealed class StatsView : DrawnElement
 {
     public const double FullWidth = 344;
     private const double Pad = 18;

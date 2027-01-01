@@ -1,3 +1,4 @@
+using System.Windows.Threading;
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -34,7 +35,9 @@ public partial class MainWindow
     }
 
     /// <summary>The palette, in the order of Figma frame 013.</summary>
-    private static readonly CzItem[] CzPalette =
+    private static readonly CzItem[] CzPalette = [.. CzAll.Where(i => SystemFeatures.NativeVideo || i.Id != "hdr")];
+
+    private static CzItem[] CzAll =>
     [
         new("spacer", "Spacer", null), new("divider", "Divider", "divider"), new("speed", "Playback Speed", "ui-speed"),
         new("fwd10", "Forward 10s", "cz-forward10"), new("back10", "Backward 10s", "cz-backward10"),
@@ -491,7 +494,7 @@ public partial class MainWindow
     /// <summary>Keeps keyboard focus on the editor so Esc cancels even after a drag or a menu closed.</summary>
     private void CzFocus() =>
         Dispatcher.BeginInvoke(() => { if (_customizing && _czOverlay != null) Keyboard.Focus(_czOverlay); },
-            System.Windows.Threading.DispatcherPriority.Input);
+            DispatcherPriority.Input);
 
     private void EndCustomize(bool save)
     {

@@ -47,44 +47,6 @@ public partial class MainWindow
             $"frames={stamps.Count} fps={1000 * gaps.Count / span:0.0} p50={P(0.5):0.0} p95={P(0.95):0.0} p99={P(0.99):0.0} max={sorted[^1]:0.0} over25={gaps.Count(g => g > 25)} over50={gaps.Count(g => g > 50)}");
     }
 
-    /// <summary>wheel panel|library|settings N [up]: N real wheel notches, 45 ms apart, over that list (pointer put back after).</summary>
-    private async Task RealWheel(string arg)
-    {
-        var parts = arg.Split(' ');
-        int notches = parts.Length > 1 ? int.Parse(parts[1], CultureInfo.InvariantCulture) : 10;
-        int delta = parts.Length > 2 && parts[2] == "up" ? 120 : -120;
-        FrameworkElement? target = parts[0] switch
-        {
-            "panel" => _panelScroll,
-            "library" => _libScroll,
-            "settings" => _settingsWindow == null ? null
-                : Descendants(_settingsWindow).OfType<ScrollViewer>().Where(s => s.IsVisible).OrderByDescending(s => s.ActualWidth).FirstOrDefault(),
-            _ => null,
-        };
-        if (target is not { IsVisible: true }) { Diagnostics.Note($"wheel {arg}: not found"); return; }
-        var c = target.PointToScreen(new Point(target.ActualWidth / 2, target.ActualHeight / 2));
-        var at = new ClickPoint { X = (int)c.X, Y = (int)c.Y };
-        GetWindowThreadProcessId(WindowFromPoint(at), out uint pid);
-        if (pid != (uint)Environment.ProcessId) { Diagnostics.Note($"wheel {arg}: covered by another window"); return; }
-        double before = (target as ScrollViewer)?.VerticalOffset ?? 0;
-        GetCursorPos(out var saved);
-        try
-        {
-            SetCursorPos(at.X, at.Y);
-            await Task.Delay(80);
-            for (int i = 0; i < notches; i++)
-            {
-                var input = new MouseInput { Type = 0, Flags = 0x0800, MouseData = delta };
-                SendInput(1, [input], System.Runtime.InteropServices.Marshal.SizeOf<MouseInput>());
-                await Task.Delay(45);
-            }
-            await Task.Delay(400);
-        }
-        finally { SetCursorPos(saved.X, saved.Y); }
-        Diagnostics.Note(FormattableString.Invariant(
-            $"wheel {arg}: offset {before:0} -> {(target as ScrollViewer)?.VerticalOffset ?? 0:0} of {(target as ScrollViewer)?.ScrollableHeight ?? 0:0}"));
-    }
-
     /// <summary>tabbench N: cycles the open panel's tabs N times; notes the UI thread time per switch (build + layout + render).</summary>
     private async Task TabBench(int rounds)
     {

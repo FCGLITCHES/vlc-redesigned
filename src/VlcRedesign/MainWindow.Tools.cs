@@ -214,26 +214,6 @@ public partial class MainWindow
 
     // ---------------------------------------------------------------- capture, convert, stream
 
-    private void OpenCaptureDevice() => OpenCaptureDevice(_screenRec != null ? 2 : 0);
-
-    private void OpenCaptureDevice(int mode)
-    {
-        var folder = CaptureFolder(G.Get("recording.folder"), Environment.SpecialFolder.MyVideos);
-        int playerScreen = ScreensFor(PlayerScreen)[0].Number;
-        if (CaptureDialog.Ask(this, G, mode, ScreensFor(G.Get("capture.screen")), playerScreen, folder, _screenRec != null) is not { } capture) return;
-        if (capture.Choice == CaptureDialog.Kind.Record)
-        {
-            if (capture.RecordWindow is { } window) _ = StartScreenRecording(null, window: window);
-            else if (capture.RecordArea) _ = RecordAreaAsync();
-            else _ = StartScreenRecording(capture.RecordScreens);
-            return;
-        }
-        if (capture.Choice == CaptureDialog.Kind.StopRecord) { _ = StopScreenRecording(); return; }
-        PlayerService.ItemTitles[capture.Mrl] = capture.DeviceTitle;
-        _player.ItemOptions[capture.Mrl] = [.. capture.Options];
-        OpenPaths([capture.Mrl]);
-    }
-
     private void ShowConvert(IReadOnlyList<string> files) => ConvertDialog.Show(this, _settings, files);
 
     private void ShowStreamOut(string path)
@@ -390,7 +370,7 @@ public partial class MainWindow
     {
         if (_applyingSettingsChange || _settingsWindow is not { IsLoaded: true }) return;
         _settingsSyncPending |= what;
-        _settingsSync ??= new DispatcherTimer(TimeSpan.FromMilliseconds(80), DispatcherPriority.Background, (_, _) =>
+        _settingsSync ??= new DispatcherTimer(TimeSpan.FromMilliseconds(80), DispatcherPriority.Background, callback: (_, _) =>
         {
             if (_settingsWindow is not { IsLoaded: true } w)
             {
@@ -408,7 +388,7 @@ public partial class MainWindow
                 if (pending.HasFlag(SettingsSync.Audio)) w.Reload("audio");
                 if (pending.HasFlag(SettingsSync.Picture)) w.RefreshPicture();
             }
-        }, Dispatcher);
+        }, dispatcher: Dispatcher);
         _settingsSync.Stop();
         _settingsSync.Start();
     }
@@ -456,7 +436,7 @@ public partial class MainWindow
             case "restart": _settings.Save(); RestartApp(); break;
             case "update-check": _ = CheckForUpdates(quiet: false); break;
             case "clear-history":
-                if (!Confirm("Clear history?", "Recently played items, saved playback positions and the taskbar's recent list will be cleared.", "Clear")) break;
+                if (!Confirm("Clear history?", SystemFeatures.Words("Recently played items, saved playback positions and the taskbar's recent list will be cleared."), "Clear")) break;
                 ClearJumpList();
                 _settings.Recent.Clear();
                 _settings.ResumePositions.Clear();

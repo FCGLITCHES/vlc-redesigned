@@ -328,14 +328,6 @@ public partial class MainWindow
         return ("Decoder: checking", "waiting for libVLC's report", DecoderKind.Unknown);
     }
 
-    private static string RendererText()
-    {
-        int tier = RenderCapability.Tier >> 16;
-        bool forcedSoftware = RenderOptions.ProcessRenderMode == System.Windows.Interop.RenderMode.SoftwareOnly;
-        string mode = forcedSoftware ? "software (forced in settings)" : tier switch { 2 => "hardware", 1 => "partly hardware", _ => "software" };
-        return $"WPF {mode} composition · render tier {tier}";
-    }
-
     // ------------------------------------------------------------------ placement
 
     private void QueueStatsPlacement()
@@ -362,7 +354,7 @@ public partial class MainWindow
         if (!area) return;
         var whole = new Rect(0, 0, Video.ActualWidth, Video.ActualHeight);
         var picture = Video.HasVideo ? Video.PictureBounds : whole;
-        picture.Intersect(whole);
+        picture = Rect.Intersect(picture, whole);
         if (picture.IsEmpty || picture.Width < 1 || picture.Height < 1) picture = whole;
         // Keep a band at the bottom free for subtitles (about a fifth of the picture).
         bool compact = picture.Width < StatsView.FullWidth + 32 || picture.Height * 0.8 < _statsView.FullHeight + 16;
@@ -377,42 +369,6 @@ public partial class MainWindow
     }
 
     // ------------------------------------------------------------------ process measurements
-
-    [DllImport("kernel32.dll")]
-    private static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
-
-    [DllImport("kernel32.dll")]
-    private static extern IntPtr GetCurrentProcess();
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct ProcessMemoryCounters
-    {
-        public uint Size, PageFaultCount;
-        public nuint PeakWorkingSet, WorkingSet, QuotaPeakPagedPool, QuotaPagedPool, QuotaPeakNonPagedPool, QuotaNonPagedPool, PagefileUsage, PeakPagefileUsage, PrivateUsage;
-    }
-
-    [DllImport("kernel32.dll", EntryPoint = "K32GetProcessMemoryInfo")]
-    private static extern bool GetProcessMemoryInfo(IntPtr process, ref ProcessMemoryCounters counters, uint size);
-
-    /// <summary>Share of all cores this process used since the previous sample (Process.* would snapshot every process).</summary>
-    private void SampleCpu()
-    {
-        if (!GetProcessTimes(GetCurrentProcess(), out _, out _, out long kernel, out long user)) { _cpu = double.NaN; return; }
-        long busy = kernel + user, wall = Stopwatch.GetTimestamp();
-        if (_cpuLastWall > 0 && wall > _cpuLastWall)
-        {
-            double wall100ns = (wall - _cpuLastWall) * 10_000_000.0 / Stopwatch.Frequency;
-            _cpu = Math.Clamp((busy - _cpuLastTicks) / wall100ns / Environment.ProcessorCount * 100, 0, 100);
-        }
-        _cpuLastTicks = busy;
-        _cpuLastWall = wall;
-    }
-
-    private static long? PrivateBytes()
-    {
-        var pmc = new ProcessMemoryCounters { Size = (uint)Marshal.SizeOf<ProcessMemoryCounters>() };
-        return GetProcessMemoryInfo(GetCurrentProcess(), ref pmc, pmc.Size) ? (long)pmc.PrivateUsage : null;
-    }
 
     // ------------------------------------------------------------------ diagnostics text
 
@@ -469,7 +425,7 @@ public partial class MainWindow
         }
         else Line("Video: none shown");
         Line($"Decoder (observed): {s.Decoder}{(s.DecoderDetail != null ? " · " + s.DecoderDetail : "")}");
-        Line($"Decoder (requested): {(_player.HardwareRequested ? "hardware (d3d11va)" : "software")}");
+        Line($"Decoder (requested): {(_player.HardwareRequested ? $"hardware ({SystemFeatures.HardwareDecoder})" : "software")}");
         Line($"Window: {s.Window} (resets on a new item and when the overlay opens; startup = first {StartupMs / 1000} s of an item, seek flush = {SeekMs / 1000} s after a seek)");
         Line($"Frames in window: delivered by libVLC {s.Delivered} · converted {s.Converted} · presented {s.Presented} (handed to WPF; the screen refresh itself is not observed)");
         Line($"libVLC decoded counter in window: {(_vlcDecoded < 0 ? "Unavailable" : _vlcDecoded)} (libVLC's own count; in testing it ran at about twice the delivered pictures, so it is not shown as a frame count)");

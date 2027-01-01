@@ -55,7 +55,7 @@ public partial class MainWindow
         _player.StateChanged += (_, _) => AutoFullscreen();
         Video.VideoSizeChanged += (_, _) => AutoFullscreen();
         _player.CurrentChanged += (_, _) => _autoFullscreenDone = false;
-        SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(PrefsWndProc);
+        InitSideWheel();
 
         if (G.Get("playback.repeat") is var repeat && repeat != "Off")
         {
@@ -310,6 +310,7 @@ public partial class MainWindow
         else if (hw.Contains("D3D11", StringComparison.OrdinalIgnoreCase) || hw.Contains("Direct3D 11", StringComparison.OrdinalIgnoreCase)
             || hw.Contains("Direct3D11", StringComparison.OrdinalIgnoreCase)) o.Add(":avcodec-hw=d3d11va");
         else if (hw.Contains("DXVA", StringComparison.OrdinalIgnoreCase)) o.Add(":avcodec-hw=dxva2");
+        else if (SystemFeatures.HardwareChoice(hw) is { } decoder) o.Add(":avcodec-hw=" + decoder);
         var post = G.Get("performance.postproc");
         int q = post switch { "Low" => 2, "Medium" => 4, "High" => 6, _ => int.TryParse(new string(post.Where(char.IsDigit).ToArray()), out var n) ? n : 0 };
         if (q > 0) o.Add(":postproc-q=" + Math.Clamp(q, 0, 6));
@@ -366,19 +367,6 @@ public partial class MainWindow
         e.Handled = true;
     }
 
-    private const int WM_MOUSEHWHEEL = 0x020E;
-
-    private IntPtr PrefsWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
-    {
-        if (msg == WM_MOUSEHWHEEL && Video.IsMouseOver)
-        {
-            int delta = (short)((wParam.ToInt64() >> 16) & 0xFFFF);
-            WheelAction(G.Get("controls.hwheel"), Math.Sign(delta));
-            handled = true;
-        }
-        return IntPtr.Zero;
-    }
-
     private void RunMouseAction(string action)
     {
         if (action.Contains("Play", StringComparison.OrdinalIgnoreCase)) _player.TogglePlay();
@@ -392,11 +380,11 @@ public partial class MainWindow
     private void OnVideoMouseDown(object sender, MouseButtonEventArgs e)
     {
         // A single click waits out the double-click time so a double click never also fires the single action.
-        _clickTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(Native.DoubleClickMs), DispatcherPriority.Input, (_, _) =>
+        _clickTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(Native.DoubleClickMs), DispatcherPriority.Input, callback: (_, _) =>
         {
             _clickTimer!.Stop();
             RunMouseAction(G.Get("controls.click"));
-        }, Dispatcher) { IsEnabled = false };
+        }, dispatcher: Dispatcher) { IsEnabled = false };
         if (e.ClickCount >= 2)
         {
             _clickTimer.Stop();

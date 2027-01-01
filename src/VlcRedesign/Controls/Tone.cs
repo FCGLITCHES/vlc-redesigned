@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Markup;
 using System.Windows.Media;
-using Microsoft.Win32;
 using VlcRedesign.Services;
 
 namespace VlcRedesign.Controls;
@@ -25,15 +24,9 @@ public static class Tone
     public static bool Wanted(string theme) => theme switch
     {
         "Light" => true,
-        "Same as Windows" => WindowsIsLight(),
+        SystemFeatures.SystemTheme => SystemFeatures.SystemIsLight(),
         _ => false,
     };
-
-    private static bool WindowsIsLight()
-    {
-        try { return Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0) is 1; }
-        catch (Exception ex) when (ex is System.Security.SecurityException or System.IO.IOException or UnauthorizedAccessException) { return false; }
-    }
 
     public static Color Of(Color c)
     {

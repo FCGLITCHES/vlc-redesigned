@@ -1,3 +1,4 @@
+using System.Windows.Media.Effects;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -104,7 +105,7 @@ public partial class MainWindow
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
             Margin = new Thickness(0, 0, 0, 28), MinWidth = 380, Visibility = Visibility.Collapsed,
             RenderTransform = new TranslateTransform(),
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 6, Opacity = 0.5, Color = Colors.Black },
+            Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 6, Opacity = 0.5, Color = Colors.Black },
         };
         AutomationProperties.SetName(_toast, "Toast");
         Grid.SetRow(_toast, 1);

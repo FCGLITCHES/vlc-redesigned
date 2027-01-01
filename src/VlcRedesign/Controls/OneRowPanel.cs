@@ -16,7 +16,7 @@ public sealed class OneRowPanel : Panel
     protected override Size MeasureOverride(Size available)
     {
         double w = 0, h = 0;
-        foreach (UIElement c in InternalChildren)
+        foreach (UIElement c in Children)
         {
             c.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             w += (w > 0 ? Gap : 0) + c.DesiredSize.Width;
@@ -29,7 +29,7 @@ public sealed class OneRowPanel : Panel
     {
         double x = 0;
         bool full = false;
-        foreach (UIElement c in InternalChildren)
+        foreach (UIElement c in Children)
         {
             var size = c.DesiredSize;
             full |= x + size.Width > final.Width + 0.5;

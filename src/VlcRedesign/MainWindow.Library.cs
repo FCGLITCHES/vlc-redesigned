@@ -1,3 +1,4 @@
+using System.Windows.Threading;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
@@ -959,7 +960,7 @@ public partial class MainWindow
         {
             _libRenderQueued = false;
             RenderLibraryList();
-        }, System.Windows.Threading.DispatcherPriority.Background);
+        }, DispatcherPriority.Background);
     }
 
     // Only the old and new "playing" rows change, unless the view itself follows playback (home, recent, and
@@ -978,7 +979,7 @@ public partial class MainWindow
             if (pooled || !RestyleLibraryRows(old, cur)) { RenderLibraryList(); return; }
             if (Diagnostics.Trace != null)
                 Diagnostics.Note($"library highlight {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:0.0} ms");
-        }, System.Windows.Threading.DispatcherPriority.Background);
+        }, DispatcherPriority.Background);
     }
 
     /// <summary>Rebuilds just the rows for these paths in place; false when the whole list has to be rebuilt instead.</summary>
@@ -1043,7 +1044,7 @@ public partial class MainWindow
             _libListHost.Content = FullList(entries, playable, count);
         }
         if (offset > 0 && _libScroll is { } sc)
-            sc.Dispatcher.BeginInvoke(() => sc.ScrollToVerticalOffset(offset), System.Windows.Threading.DispatcherPriority.Loaded);
+            sc.Dispatcher.BeginInvoke(() => sc.ScrollToVerticalOffset(offset), DispatcherPriority.Loaded);
         if (Diagnostics.Trace != null)
             Diagnostics.Note($"library list {_libMode} {count} items {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:0.0} ms");
     }
@@ -1657,12 +1658,6 @@ public partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowOsd("The playlist could not be saved"); }
     }
 
-    private static void ShowInExplorer(string path)
-    {
-        if (File.Exists(path)) Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
-        else if (Directory.Exists(path)) Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
-    }
-
     // ---------------------------------------------------------------- menus
 
     private void ShowAddMenu(FrameworkElement anchor, PlacementMode placement)
@@ -1784,7 +1779,7 @@ public partial class MainWindow
             menu.Items.Add(new Separator());
             menu.Items.Add(Item("Play", "menu-play", null, () => _player.Open([folder])));
             menu.Items.Add(Item("Add to Queue", "menu-queue", null, () => _player.Enqueue([folder])));
-            menu.Items.Add(Item("Show in File Explorer", "menu-folder", null, () => ShowInExplorer(folder)));
+            menu.Items.Add(Item(SystemFeatures.Words("Show in File Explorer"), "menu-folder", null, () => ShowInExplorer(folder)));
             bool root = lib.VideoFolders.Contains(folder, Ignore) || lib.MusicFolders.Contains(folder, Ignore);
             if (root)
                 menu.Items.Add(Item("Remove from Library", "menu-quit", null, () =>
@@ -1875,7 +1870,7 @@ public partial class MainWindow
         menu.Items.Add(AddToPlaylistItem([path]));
         if (local)
         {
-            menu.Items.Add(Item("Show in File Explorer", "menu-folder", null, () => ShowInExplorer(path)));
+            menu.Items.Add(Item(SystemFeatures.Words("Show in File Explorer"), "menu-folder", null, () => ShowInExplorer(path)));
             menu.Items.Add(Item("Go to Source", "menu-arrow-right", null, () =>
             {
                 if (Path.GetDirectoryName(path) is { } dir) { _libSelectedPath = path; Navigate(new LibLoc("folder", dir)); _libSelectedPath = path; RenderLibraryList(); }

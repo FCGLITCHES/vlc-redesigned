@@ -140,6 +140,7 @@ internal sealed unsafe class ReverseDecoder : IDisposable
     public static ReverseDecoder? Open(string? path, out string reason)
     {
         reason = "";
+        if (!SystemFeatures.FFmpeg) { reason = "Reverse needs FFmpeg 7, which isn't installed"; return null; }
         if (string.IsNullOrEmpty(path) || !Path.IsPathRooted(path) || !File.Exists(path))
         {
             reason = "Reverse needs a local file";

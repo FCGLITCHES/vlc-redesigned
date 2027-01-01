@@ -8,7 +8,7 @@ namespace VlcRedesign.Controls;
 /// Figma "volume" component (88x28): a dark wedge with a green→red gradient wedge revealed from the left.
 /// Shapes, gradient stops and the per-level reveal widths (0%–200%) are taken from the component's variants.
 /// </summary>
-public sealed class VolumeMeter : FrameworkElement
+public sealed class VolumeMeter : DrawnElement
 {
     public static readonly DependencyProperty VolumeProperty = DependencyProperty.Register(
         nameof(Volume), typeof(double), typeof(VolumeMeter),
@@ -33,7 +33,7 @@ public sealed class VolumeMeter : FrameworkElement
 
     private static readonly Brush TrackBrush = FreezeBrush(new SolidColorBrush(Tone.Of(0x09, 0x09, 0x09)));
     private static readonly Brush ShadeBrush = FreezeBrush(new SolidColorBrush(Color.FromArgb(0x33, 0, 0, 0)));
-    private static readonly Brush GradientBrush = FreezeBrush(new LinearGradientBrush(
+    private static readonly Brush GradientBrush = Brushwork.LinearAt(
         [
             new GradientStop(Color.FromRgb(0x95, 0xD3, 0x18), 0),
             new GradientStop(Color.FromRgb(0xB2, 0xA9, 0x18), 0.578809),
@@ -41,7 +41,7 @@ public sealed class VolumeMeter : FrameworkElement
             new GradientStop(Color.FromRgb(0xFF, 0x37, 0x37), 1),
         ],
         // Gradient line x1=-2.5 → x2=87.5 in the 86px wedge's space, offset by its 1.5px placement.
-        new Point(-1, 0), new Point(89, 0)) { MappingMode = BrushMappingMode.Absolute });
+        new Point(-1, 0), new Point(89, 0));
 
     public VolumeMeter()
     {

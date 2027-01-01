@@ -771,7 +771,7 @@ public partial class MainWindow
         System.Windows.Automation.AutomationProperties.SetName(rotate, "Rotate");
         a.Put(rotate, 160, 222.6);
         DropRow(a, "Zoom", 285.9, ZoomNames, v.Zoom, i => { v.Zoom = i; ApplyVideoView(); });
-        DropRow(a, "HDR", 353.9, HdrNames, Math.Clamp(v.HdrOutput, 0, HdrNames.Length - 1), SetHdr);
+        if (SystemFeatures.NativeVideo) DropRow(a, "HDR", 353.9, HdrNames, Math.Clamp(v.HdrOutput, 0, HdrNames.Length - 1), SetHdr);
         DropRow(a, "Resolution", 421.8, ResolutionNames, v.Resolution, i => { v.Resolution = i; ScheduleReload(); });
         DropRow(a, "Aspect Ratio", 489.8, RatioNames, v.Aspect, i => { v.Aspect = i; ApplyVideoView(); });
         DropRow(a, "Crop", 557.8, RatioNames, v.Crop, i => { v.Crop = i; ApplyVideoView(); });

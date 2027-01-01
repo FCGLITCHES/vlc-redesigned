@@ -64,7 +64,7 @@ public partial class MainWindow
                 Width = 76, Height = 76, CornerRadius = new CornerRadius(38), Background = Kit.Frozen("#B30E0E0E"),
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                 IsHitTestVisible = false, Opacity = 0, Child = _flashGlyph,
-                RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new ScaleTransform(1, 1),
+                RenderTransformOrigin = Brushwork.Middle, RenderTransform = new ScaleTransform(1, 1),
             };
             Grid.SetRow(_flash, 1);
             Panel.SetZIndex(_flash, 5);
