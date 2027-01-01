@@ -89,7 +89,7 @@ public sealed partial class SvgIcon : Image
             if (tag is "defs" or "clipPath" or "title" or "desc") continue;
             var target = into;
             var transform = Transforms(child.Attribute("transform")?.Value);
-            var clip = Clip(child, ids);
+            var clip = ClipOf(child, ids);
             double opacity = Num(child, "opacity", 1);
             if (tag == "g" || transform != null || clip != null || opacity < 1)
             {
@@ -108,7 +108,7 @@ public sealed partial class SvgIcon : Image
         }
     }
 
-    private static Geometry? Clip(XElement e, Dictionary<string, XElement> ids)
+    private static Geometry? ClipOf(XElement e, Dictionary<string, XElement> ids)
     {
         if (e.Attribute("clip-path")?.Value is not { } url || !url.StartsWith("url(#", StringComparison.Ordinal)) return null;
         if (!ids.TryGetValue(url[5..].TrimEnd(')'), out var clip) || clip.Elements().FirstOrDefault() is not { } shape) return null;

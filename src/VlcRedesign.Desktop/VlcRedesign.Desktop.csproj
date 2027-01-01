@@ -21,7 +21,7 @@
     <InvariantGlobalization>false</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <!-- Nullability differs between the two toolkits; the shared sources are checked by the WPF build. -->
-    <NoWarn>$(NoWarn);CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8619;CS8620;CS8622;CS8625;CS8765;CS8767;CS8714;CS8621;CS8629;CS0649;CS0169;CS0414;CS0067;CA2022;CA1416;AVLN5001</NoWarn>
+    <NoWarn>$(NoWarn);CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8619;CS8620;CS8622;CS8625;CS8765;CS8767;CS8714;CS8621;CS8629;CS0649;CS0169;CS0414;CS0067;CA2022;CA1416;AVLN5001;AVLN3001;CS8605;CS0108;CS9113</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

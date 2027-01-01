@@ -27,7 +27,7 @@ internal static class FileReader
             {
                 if (_lib != null) return _lib;
                 LibVlcLoader.Load();
-                return _lib = new LibVLC("--quiet", "--no-audio", "--no-spu", "--no-osd", "--no-video-title-show", "--no-sub-autodetect-file", "--avcodec-hw=none", "--no-lua");
+                return _lib = new LibVLC("--quiet", "--no-audio", "--no-spu", "--no-osd", "--no-video-title-show", "--no-sub-autodetect-file");
             }
         }
     }
@@ -184,66 +184,63 @@ internal static class VideoFrame
 {
     public static Bitmap? Grab(string path, int width)
     {
-        var media = new Media(FileReader.Lib, path, FromType.FromPath);
-        media.AddOption(":no-audio");
-        media.AddOption(":input-fast-seek");
-        media.AddOption(":avcodec-threads=2");
-        using var player = new MediaPlayer(FileReader.Lib) { EnableHardwareDecoding = false };
-        IntPtr buffer = IntPtr.Zero;
-        int w = 0, h = 0, frames = 0;
-        long target = -1;
+        var lib = FileReader.Lib;
+        var media = new Media(lib, new Uri(path), ":no-audio", ":no-spu", ":no-sub-autodetect-file", ":avcodec-threads=2", ":input-fast-seek");
+        FileReader.Retire(media);
+        if (media.Parse(MediaParseOptions.ParseLocal, 5000).GetAwaiter().GetResult() != MediaParsedStatus.Done) return Failed("could not be read");
+        var (w, h) = Size(media, width);
+        if (w == 0) return Failed("has no picture");
+        if (media.Duration > 4000) media.AddOption($":start-time={media.Duration / 5000}");
+
+        // The format is fixed beforehand, as for the seek preview: libVLC scales and turns the picture itself.
+        var buffer = Marshal.AllocHGlobal(w * h * 4);
         object gate = new();
-        using var got = new ManualResetEventSlim();
+        int frames = 0;
         using var any = new ManualResetEventSlim();
-        uint Format(ref IntPtr opaque, IntPtr chroma, ref uint vw, ref uint vh, ref uint pitches, ref uint lines)
-        {
-            double scale = Math.Min(1, (double)width / Math.Max(1, vw));
-            w = Math.Max(2, (int)(vw * scale) & ~1);
-            h = Math.Max(2, (int)(vh * scale) & ~1);
-            Marshal.Copy("RV32"u8.ToArray(), 0, chroma, 4);
-            (vw, vh) = ((uint)w, (uint)h);
-            pitches = (uint)w * 4;
-            lines = (uint)h;
-            buffer = Marshal.AllocHGlobal(w * h * 4);
-            return 1;
-        }
-        void Cleanup(ref IntPtr opaque) { }
-        IntPtr Lock(IntPtr opaque, IntPtr planes) { Monitor.Enter(gate); Marshal.WriteIntPtr(planes, buffer); return IntPtr.Zero; }
-        void Unlock(IntPtr opaque, IntPtr picture, IntPtr planes) => Monitor.Exit(gate);
-        void Display(IntPtr opaque, IntPtr picture)
+        using var got = new ManualResetEventSlim();
+        var player = new MediaPlayer(lib) { EnableHardwareDecoding = false };
+        MediaPlayer.LibVLCVideoLockCb locked = (_, planes) => { Monitor.Enter(gate); Marshal.WriteIntPtr(planes, buffer); return IntPtr.Zero; };
+        MediaPlayer.LibVLCVideoUnlockCb unlocked = (_, _, _) => Monitor.Exit(gate);
+        // Nothing of the player may be asked here: Stop holds its lock while it waits for this very callback.
+        MediaPlayer.LibVLCVideoDisplayCb display = (_, _) =>
         {
             any.Set();
-            if (target >= 0 && Math.Abs(player.Time - target) < 15_000 && ++frames >= 3) got.Set();
-        }
-        MediaPlayer.LibVLCVideoFormatCb format = Format;
-        MediaPlayer.LibVLCVideoCleanupCb cleanup = Cleanup;
-        MediaPlayer.LibVLCVideoLockCb locked = Lock;
-        MediaPlayer.LibVLCVideoUnlockCb unlocked = Unlock;
-        MediaPlayer.LibVLCVideoDisplayCb display = Display;
-        player.SetVideoFormatCallbacks(format, cleanup);
-        player.SetVideoCallbacks(locked, unlocked, display);
+            if (++frames >= 3) got.Set();
+        };
         try
         {
-            player.Play(media);
-            if (!any.Wait(6000)) return null;
-            long length = player.Length;
-            if (length > 4000)
-            {
-                long to = length / 5;
-                player.Time = to;
-                target = to;
-                got.Wait(4000);
-            }
+            player.SetAudioOutput("adummy");
+            player.SetVideoFormat("RV32", (uint)w, (uint)h, (uint)w * 4);
+            player.SetVideoCallbacks(locked, unlocked, display);
+            if (!player.Play(media)) return Failed("did not start");
+            if (!any.Wait(10_000)) return Failed($"gave no frame ({player.State})");
+            got.Wait(1000);
             lock (gate)
-                return buffer == IntPtr.Zero ? null : new Bitmap(Avalonia.Platform.PixelFormat.Bgra8888, AlphaFormat.Opaque, buffer, new PixelSize(w, h), new Vector(96, 96), w * 4);
+                return new Bitmap(Avalonia.Platform.PixelFormat.Bgra8888, AlphaFormat.Opaque, buffer, new PixelSize(w, h), new Vector(96, 96), w * 4);
         }
         finally
         {
             player.Stop();
-            FileReader.Retire(media);
-            if (buffer != IntPtr.Zero) Marshal.FreeHGlobal(buffer);
-            GC.KeepAlive((format, cleanup, locked, unlocked, display));
+            player.Dispose();
+            Marshal.FreeHGlobal(buffer);
+            GC.KeepAlive((locked, unlocked, display));
         }
+
+        Bitmap? Failed(string why) { Diagnostics.Note($"thumbnail by libVLC: {Path.GetFileName(path)} {why}"); return null; }
+    }
+
+    private static (int Width, int Height) Size(Media media, int width)
+    {
+        foreach (var track in media.Tracks)
+        {
+            if (track.TrackType != TrackType.Video || track.Data.Video is not { Width: > 0, Height: > 0 } v) continue;
+            double w = v.Width, h = v.Height;
+            if (v.SarNum > 0 && v.SarDen > 0) w = w * v.SarNum / v.SarDen;
+            if (v.Orientation >= VideoOrientation.LeftTop) (w, h) = (h, w);
+            double scale = Math.Min(1, width / w);
+            return (Math.Max(2, (int)(w * scale) & ~1), Math.Max(2, (int)(h * scale) & ~1));
+        }
+        return (0, 0);
     }
 }
 

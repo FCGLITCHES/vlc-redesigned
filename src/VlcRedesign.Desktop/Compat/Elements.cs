@@ -392,9 +392,11 @@ namespace VlcRedesign
         private static AvaloniaProperty MakeT<TOwner, T>(string name, Type owner, PropertyMetadata? meta, bool attached) where TOwner : AvaloniaObject
         {
             T def = meta?.DefaultValue is T v ? v : default!;
+#pragma warning disable AVP1001 // called from static fields only, through Make
             StyledProperty<T> p = attached
                 ? AvaloniaProperty.RegisterAttached<TOwner, T>(name, owner, def)
                 : AvaloniaProperty.Register<TOwner, T>(name, def);
+#pragma warning restore AVP1001
             if (meta?.PropertyChangedCallback is { } changed) p.Changed.AddClassHandler<AvaloniaObject>((o, e) => changed(o, e));
             if (meta is FrameworkPropertyMetadata { Flags: var f } && f != 0)
                 p.Changed.AddClassHandler<AvaloniaObject>((o, _) =>

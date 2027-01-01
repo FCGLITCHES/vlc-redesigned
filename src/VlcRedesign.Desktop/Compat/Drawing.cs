@@ -367,7 +367,7 @@ namespace System.Windows.Media.Imaging
     public sealed class PngBitmapEncoder
     {
         public List<Bitmap> Frames { get; } = [];
-        public void Save(Stream s) => Frames[0].Save(s);
+        public void Save(Stream s) => Frames[0].Save(s, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
     }
 }
 
