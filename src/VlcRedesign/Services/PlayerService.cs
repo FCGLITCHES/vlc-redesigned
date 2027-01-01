@@ -262,6 +262,7 @@ public sealed partial class PlayerService : IDisposable
         _player = new MediaPlayer(_libVlc);
         _decoderWatchEnd.Tick += (_, _) => WatchDecoder(false);
         _judge.Tick += (_, _) => OnJudge();
+        _oneThreadCheck.Tick += (_, _) => OnOneThreadCheck();
         _stereoHold.Tick += (_, _) => OnStereoHoldTick();
         _muteCheck.Tick += (_, _) => OnMuteCheck();
         _settle.Tick += (_, _) => OnSettleTick();
@@ -960,6 +961,7 @@ public sealed partial class PlayerService : IDisposable
         ItemOpenedTick = Environment.TickCount64;
         LastSeekTick = 0;
         WatchDecoder(_hardwareActive);
+        _oneThreadCheck.Stop();
         BeginSettle(reason == PlayReason.Reload ? pausedReload : StartPaused, _reloadAt);
         foreach (var option in experiments) media.AddOption(option);
         if (ItemOptions.TryGetValue(path, out var itemOptions))
@@ -1020,6 +1022,7 @@ public sealed partial class PlayerService : IDisposable
                 media.AddOption(":vout=direct3d11");
                 SetOutputHdrMode(hdrMode);
                 _hardwareActive = chosen != ":avcodec-hw=none";
+                UseOneThread(media, path);
                 _nativeStartup.Start();
             }
             NativeOutput = native;
@@ -1127,6 +1130,7 @@ public sealed partial class PlayerService : IDisposable
                     media.AddOption(":vout=direct3d11");
                     SetOutputHdrMode(hdrMode);
                     _hardwareActive = chosen != ":avcodec-hw=none";
+                    UseOneThread(media, path);
                     _nativeStartup.Start();
                 }
                 Send(() =>
@@ -1930,6 +1934,36 @@ public sealed partial class PlayerService : IDisposable
         Surface.SetVisibleSize((int)t.Data.Video.Width, (int)t.Data.Video.Height);
     }
 
+    /// <summary>The kinds of video the graphics card was seen decoding on this computer (<see cref="VideoColorInfo.Kind"/>), kept in the settings.</summary>
+    public List<string> HardwareKinds { get; set; } = [];
+
+    private readonly DispatcherTimer _oneThreadCheck = new() { Interval = TimeSpan.FromMilliseconds(400) };
+
+    /// <summary>
+    /// libVLC reserves pictures in graphics memory for every decoder thread, also when the graphics card decodes and the
+    /// threads have nothing to do. With one thread a 4K HDR film took 519 MB instead of 1829, 1080p 394 instead of 558,
+    /// and the first picture came 30 to 65 ms sooner (16 threads, 3 runs each, 2027-01-01). The processor does need its
+    /// threads, so this is only for a kind of video the card decoded before.
+    /// </summary>
+    private void UseOneThread(Media media, string path)
+    {
+        if (!_hardwareActive || MediaOptions.Any(o => o.StartsWith(":avcodec-threads=", StringComparison.Ordinal))) return;
+        if (VideoColor.Known(path) is not { } video || !HardwareKinds.Contains(video.Kind)) return;
+        media.AddOption(":avcodec-threads=1");
+        _oneThreadCheck.Start();
+    }
+
+    // Pictures, but no word of a hardware decoder: another graphics card or driver than before. Opens again with all threads.
+    private void OnOneThreadCheck()
+    {
+        if (_hardwareDecoder != null || _disposed) { _oneThreadCheck.Stop(); return; }
+        if (_media is not { } media || media.Statistics.DecodedVideo == 0 || Current is not { } path) return;
+        _oneThreadCheck.Stop();
+        if (VideoColor.Known(path) is { } video) HardwareKinds.Remove(video.Kind);
+        Diagnostics.Note("one decoder thread, but the processor decodes: opening again");
+        Reload();
+    }
+
     /// <summary>Starts or stops reading libVLC's log for this item's decoder report (UI thread only).</summary>
     private void WatchDecoder(bool on)
     {
@@ -1976,7 +2010,17 @@ public sealed partial class PlayerService : IDisposable
         var m = e.Message;
         if (!m.StartsWith("Using ", StringComparison.Ordinal) || !m.EndsWith(" for hardware decoding", StringComparison.Ordinal)) return;
         _hardwareDecoder = m[6..^22];
-        Post(() => WatchDecoder(false));
+        int generation = _generation;
+        Post(() =>
+        {
+            WatchDecoder(false);
+            // The details of the file may still be being read.
+            if (generation == _generation)
+                VideoColor.Read(Current)?.ContinueWith(read =>
+                {
+                    if (read.Result is { Kind.Length: > 0 } video) Post(() => { if (!HardwareKinds.Contains(video.Kind)) HardwareKinds.Add(video.Kind); });
+                }, TaskContinuationOptions.OnlyOnRanToCompletion);
+        });
     }
 
     private void SetState(PlaybackState state)

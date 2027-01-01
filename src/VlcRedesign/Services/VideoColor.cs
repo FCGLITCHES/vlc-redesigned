@@ -11,7 +11,8 @@ internal enum YuvStandard { Unknown, Bt601, Bt709, Bt2020 }
 /// <param name="Deep">More than 8 bits a sample.</param>
 /// <param name="DenseChroma">Colour stored finer than 4:2:0 (4:2:2, 4:4:4, RGB).</param>
 /// <param name="Dovi5">Dolby Vision profile 5: its own colour system, with no ordinary HDR picture underneath.</param>
-internal readonly record struct VideoColorInfo(YuvStandard Standard, bool FullRange, bool Hdr, bool Deep = false, bool DenseChroma = false, bool Dovi5 = false)
+/// <param name="Kind">Codec, profile, sample format and size class: what decides whether a graphics card can decode it.</param>
+internal readonly record struct VideoColorInfo(YuvStandard Standard, bool FullRange, bool Hdr, bool Deep = false, bool DenseChroma = false, bool Dovi5 = false, string Kind = "")
 {
     /// <summary>
     /// HDR and wide-gamut pictures need tone and gamut mapping, which the GPU output does and the app's converter
@@ -83,7 +84,8 @@ internal static unsafe class VideoColor
                 // AVCOL_RANGE_JPEG, or one of the "J" pixel formats (yuvj420p, yuvj422p, yuvj444p, yuvj440p).
                 range == 2 || format is 12 or 13 or 14 or 32,
                 transfer is 16 or 18,                       // SMPTE 2084 (PQ), ARIB STD-B67 (HLG)
-                deep, dense, IsDovi5(par));
+                deep, dense, IsDovi5(par),
+                format < 0 ? "" : $"{(int)par->codec_id}.{par->profile}.{format}.{Math.Max(par->width, par->height) switch { <= 2048 => "2k", <= 4096 => "4k", _ => "8k" }}");
             Diagnostics.Note($"video colour: space={space} range={range} transfer={transfer} format={format} -> {info.Standard} full={info.FullRange} hdr={info.Hdr} deep={info.Deep} dense={info.DenseChroma} dovi5={info.Dovi5} in {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:F0} ms");
             return info;
         }

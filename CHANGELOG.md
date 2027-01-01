@@ -33,6 +33,7 @@
 - **Camera .mov files and ProRes play smoothly.** 10 and 12-bit 4:2:2 and 4:4:4 video showed about 7 of 60 pictures a second, as it does in VLC 3. It now plays at full speed, 4K60 included, with the right colours and contrast. 8-bit 4K60 screen recordings in 4:2:2 and 4:4:4, which reached 20 to 32, play at full speed as well.
 - **More accurate colours on HDR screens.** libVLC 3 uses two wrong numbers for green in BT.2020 video, which made greens 12 to 19 % too dark and reds slightly orange. The average colour error went from 5.6 to 1.9 (dE ITP, 24 known colours).
 - **HDR films on normal screens are no longer pale and dark.** The average colour error went from 58.0 to 40.9, and for a skin tone from 23.6 to 2.3.
+- **Less memory for films.** When the graphics card decodes, a 4K HDR film now takes about 520 MB instead of 1.8 GB, and starts a little sooner. The app learns which kinds of video your card decodes, so it works from the second film of a kind on.
 
 ## 0.5.0 (Android)
 

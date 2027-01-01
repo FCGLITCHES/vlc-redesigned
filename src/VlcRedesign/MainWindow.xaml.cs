@@ -36,7 +36,7 @@ public partial class MainWindow : Window
         Diagnostics.Mark("ctor");
         InitializeComponent();
         Diagnostics.Mark("InitializeComponent done");
-        _player = new PlayerService(Dispatcher, Video);
+        _player = new PlayerService(Dispatcher, Video) { HardwareKinds = _settings.HardwareKinds };
         // Videos with a subtitle file beside them start software-decoded so the subtitle shows from the first frame.
         _player.SubtitlesExpected = path =>
         {
