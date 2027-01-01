@@ -15,6 +15,12 @@
 - **Updates from inside the app.** When there is a new version, a button downloads it, checks it and restarts. It is also in About.
 - **Donate**, in About and the menu.
 
+## 0.5.0 (Android)
+
+- **Updates from inside the app.** A new version is downloaded on Wi-Fi and installed when you tap **Update**, on Home or in About. Android asks once whether VLC may install apps.
+- **Streams from your own network work on Android 17**, which blocks them until you allow it. The app now asks when you open one.
+- An **About** page, with **Donate**.
+
 ## 1.1.1 (Windows, Mac and Linux)
 
 - **Faster first start on Windows.** The first launch opened every libVLC plugin before showing a window, which took 16 seconds on one computer. The installer now does that, and the zip shows a small window while it happens.

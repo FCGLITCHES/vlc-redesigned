@@ -103,15 +103,15 @@ public partial class App : Avalonia.Application
         Program.InstanceMutex?.Dispose();
         Services.Usage.Finish();
         if (UpdateOnExit && Services.Updater.Launch()) return;
-        if (ReopenWith == null || Environment.ProcessPath is not { } exe) return;
-        // After the package was upgraded, Linux calls the program that is running "... (deleted)": the new one has its old name.
-        if (!File.Exists(exe) && exe.EndsWith(" (deleted)", StringComparison.Ordinal)) exe = exe[..^" (deleted)".Length];
+        if (ReopenWith == null) return;
+        // After the package was upgraded the running program's own file is gone, and .NET has no path for it: the new one has its place.
+        var exe = Environment.ProcessPath is { } own && File.Exists(own) ? own : Path.Combine(AppContext.BaseDirectory, "VlcRedesign");
         // An AppImage runs from a mount that goes when it ends: start the image itself.
         if (Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } image) exe = image;
         var start = new System.Diagnostics.ProcessStartInfo(exe);
         if (ReopenWith.Length > 0) start.ArgumentList.Add(ReopenWith);
         try { System.Diagnostics.Process.Start(start)?.Dispose(); }
-        catch (System.ComponentModel.Win32Exception) { }
+        catch (System.ComponentModel.Win32Exception ex) { Services.Diagnostics.Note("could not open again: " + ex.Message); }
     }
 
     private static async Task ListenForOtherInstancesAsync(MainWindow window, CancellationToken ct)

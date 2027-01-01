@@ -4,8 +4,8 @@
 set -eu
 image=$(readlink -f "$1"); media=$(readlink -f "$2"); mkdir -p "$3"; out=$(readlink -f "$3"); sound=${4:-sound}; here=$(readlink -f "$(dirname "$0")")
 if command -v pacman >/dev/null; then pacman -Syu --noconfirm --needed mutter xorg-xwayland dbus ttf-dejavu mesa pulseaudio xorg-xwininfo >/dev/null
-elif command -v dnf >/dev/null; then dnf install -qy mutter xorg-x11-server-Xwayland dbus-daemon dejavu-sans-fonts mesa-dri-drivers pulseaudio util-linux xwininfo --allowerasing >/dev/null
-elif command -v zypper >/dev/null; then zypper -nq install -y mutter xwayland dbus-1-daemon dejavu-fonts Mesa-dri pulseaudio xwininfo >/dev/null
+elif command -v dnf >/dev/null; then dnf install -qy mutter xorg-x11-server-Xwayland dbus-daemon dejavu-sans-fonts mesa-dri-drivers pulseaudio util-linux xwininfo gawk --allowerasing >/dev/null
+elif command -v zypper >/dev/null; then zypper -nq install -y mutter xwayland dbus-1-daemon dejavu-fonts Mesa-dri pulseaudio xwininfo gawk >/dev/null
 else export DEBIAN_FRONTEND=noninteractive; apt-get update -q >/dev/null; apt-get install -qy --no-install-recommends mutter xwayland dbus dbus-daemon fonts-dejavu-core libgl1-mesa-dri pulseaudio x11-utils >/dev/null; fi
 for d in /usr/lib /usr/lib64 /usr/lib/x86_64-linux-gnu; do [ ! -e $d/libvlc.so.5 ] || { echo "VLC is installed: this would test nothing"; exit 1; }; done
 [ -s /etc/machine-id ] && ! grep -q uninit /etc/machine-id || tr -d - < /proc/sys/kernel/random/uuid > /etc/machine-id
