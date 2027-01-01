@@ -196,7 +196,7 @@ public sealed partial class VideoSurface
         private SKImage? _image;
         private GRContext? _imageOn;
         private long _number = -1, _lastDrawn, _taken;
-        private bool _undrawn, _asleep;
+        private bool _undrawn, _unseen, _asleep;
         private int _idle;
         private Look? _drawn;
 
@@ -221,6 +221,18 @@ public sealed partial class VideoSurface
             {
                 RegisterForNextAnimationFrameUpdate();
                 return;
+            }
+            // The screen was not ready and the toolkit left the drawing out: the picture taken for it still has to be shown.
+            // A window nobody sees is not drawn at all; there the pictures go by.
+            if (_undrawn && !_unseen)
+            {
+                if (Stopwatch.GetElapsedTime(_taken).TotalSeconds < 0.25)
+                {
+                    Invalidate();
+                    RegisterForNextAnimationFrameUpdate();
+                    return;
+                }
+                _unseen = true;
             }
             if (surface.NextPicture(out int waiting, out bool idle))
             {
@@ -271,7 +283,7 @@ public sealed partial class VideoSurface
             canvas.Restore();
 
             if (!_undrawn) return;
-            _undrawn = false;
+            _undrawn = _unseen = false;
             Interlocked.Increment(ref surface._presented);
             if (Diagnostics.Trace == null) return;
             long t1 = Stopwatch.GetTimestamp();
