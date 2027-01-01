@@ -1,0 +1,13 @@
+bin/
+obj/
+out/
+.vs/
+*.user
+.gradle/
+.kotlin/
+.idea/
+local.properties
+android/build/
+android/app/build/
+*.apk
+*.log

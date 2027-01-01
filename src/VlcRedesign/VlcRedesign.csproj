@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>VlcRedesign</AssemblyName>
+    <RootNamespace>VlcRedesign</RootNamespace>
+    <Product>VLC Media Player</Product>
+    <Version>1.1.0</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <!-- Program.Main runs before WPF loads: it hands files to a running window, or starts libVLC warming up. -->
+    <StartupObject>VlcRedesign.Program</StartupObject>
+  </PropertyGroup>
+
+  <!-- Published builds carry precompiled code, so a start does not wait for the JIT: about 100 ms sooner to the first
+       picture (measured 2026-12-07, 7 paired starts), for 2 MB more on disk. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <!-- Only the processor it is published for (the libVLC package carries three, 200 MB too many). -->
+    <VlcWindowsX86Enabled Condition="'$(RuntimeIdentifier)' != 'win-x86'">false</VlcWindowsX86Enabled>
+    <VlcWindowsArm64Enabled Condition="'$(RuntimeIdentifier)' != 'win-arm64'">false</VlcWindowsArm64Enabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="LibVLCSharp.WPF" Version="3.10.1" />
+    <PackageReference Include="Sdcb.FFmpeg" Version="7.0.0" />
+    <PackageReference Include="Sdcb.FFmpeg.runtime.windows-x64" Version="7.0.0" />
+    <PackageReference Include="SharpVectors.Wpf" Version="1.8.6" />
+    <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- tools/convbench measures FrameConverter offline. -->
+    <InternalsVisibleTo Include="convbench" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\**\*" />
+  </ItemGroup>
+
+  <!-- Reverse playback only decodes (avformat/avcodec/swscale/swresample/avutil); the rest of the FFmpeg runtime is 32 MB of dead weight. -->
+  <Target Name="TrimUnusedFFmpeg" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <_UnusedFFmpeg Include="@(RuntimeTargetsCopyLocalItems);@(NativeCopyLocalItems)" Condition="'%(Filename)' == 'avfilter-10' Or '%(Filename)' == 'avdevice-61' Or '%(Filename)' == 'postproc-58'" />
+      <RuntimeTargetsCopyLocalItems Remove="@(_UnusedFFmpeg)" />
+      <NativeCopyLocalItems Remove="@(_UnusedFFmpeg)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

@@ -1,0 +1,17 @@
+name: Something doesn't work
+description: A crash, a file that won't play, or something that looks wrong
+labels: [bug]
+body:
+  - type: dropdown
+    attributes: { label: App, options: [Windows, Android] }
+    validations: { required: true }
+  - type: input
+    attributes: { label: Version, description: "Menu > About" }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: What happened, description: "What you did, what you expected, and what you saw instead. A screenshot helps." }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: The file, description: "For playback problems: the codec and size (Playback panel > Show Statistics), or a link to a sample." }
+  - type: input
+    attributes: { label: Graphics card and Windows or Android version }

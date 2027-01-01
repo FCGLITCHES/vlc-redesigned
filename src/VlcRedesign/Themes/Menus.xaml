@@ -1,0 +1,193 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ctl="clr-namespace:VlcRedesign.Controls"
+                    xmlns:c="clr-namespace:VlcRedesign.Controls">
+
+    <!-- Figma "menu" (6062:13354): rgba(25,25,25,0.95), radius 10, padding 4,
+         shadow 0 8 15 rgba(0,0,0,0.46). Option lists 265 wide, main menu 375, right-click menu 292 (+32 shadow margin). -->
+    <SolidColorBrush x:Key="Brush.Menu" Color="{ctl:Tone #F2191919}" />
+
+    <ControlTemplate x:Key="MenuSurface" TargetType="ContentControl">
+        <!-- Outer margin leaves room for the drop shadow inside the transparent popup. -->
+        <Border Margin="16,6,16,26" Background="{StaticResource Brush.Menu}" CornerRadius="10" Padding="4">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="30" ShadowDepth="8" Direction="270" Color="Black" Opacity="0.46" />
+            </Border.Effect>
+            <ContentPresenter />
+        </Border>
+    </ControlTemplate>
+
+    <Style x:Key="{x:Type ContextMenu}" TargetType="ContextMenu">
+        <Setter Property="HasDropShadow" Value="False" />
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="FontFamily" Value="{StaticResource Font.Inter}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Foreground" Value="{StaticResource Brush.FG.A2}" />
+        <Setter Property="MinWidth" Value="297" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <ContentControl Template="{StaticResource MenuSurface}">
+                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                    </ContentControl>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Tooltips use the menu surface at a smaller size: radius 8, Inter 12.5 in #EAEAEA. A trailing shortcut,
+         as in "Mute (M)", is shown as key chips (TipText). -->
+    <c:TipText x:Key="TipText" />
+
+    <Style x:Key="{x:Type ToolTip}" TargetType="ToolTip">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="HasDropShadow" Value="False" />
+        <Setter Property="FontFamily" Value="{StaticResource Font.Inter}" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="Foreground" Value="{StaticResource Brush.FG.Bright}" />
+        <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToolTip">
+                    <!-- Outer margin leaves room for the shadow inside the transparent popup. -->
+                    <Border Margin="10,4,10,14" Background="{StaticResource Brush.Menu}" CornerRadius="8"
+                            BorderBrush="{ctl:Tone #0FFFFFFF}" BorderThickness="1" Padding="10,5,6,5" MaxWidth="360">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="270" Color="Black" Opacity="0.5" />
+                        </Border.Effect>
+                        <StackPanel Orientation="Horizontal">
+                            <ContentPresenter VerticalAlignment="Center" Margin="0,0,4,0"
+                                              Content="{Binding Content, RelativeSource={RelativeSource TemplatedParent},
+                                                        Converter={StaticResource TipText}, ConverterParameter=label}">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextWrapping" Value="Wrap" />
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                            <ItemsControl VerticalAlignment="Center" Focusable="False"
+                                          ItemsSource="{Binding Content, RelativeSource={RelativeSource TemplatedParent},
+                                                        Converter={StaticResource TipText}, ConverterParameter=keys}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border MinWidth="20" Height="20" Margin="4,0,0,0" Padding="6,0" CornerRadius="5"
+                                                Background="{ctl:Tone #2C2C2C}">
+                                            <TextBlock Text="{Binding}" FontSize="11" FontWeight="SemiBold"
+                                                       Foreground="{ctl:Tone #BDBDBD}" HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="{x:Type Separator}" TargetType="Separator">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Separator">
+                    <Border Height="1" Background="{StaticResource Brush.Divider.Dim}" Margin="0" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator"
+           BasedOn="{StaticResource {x:Type Separator}}" />
+
+    <!-- Figma "option" (2107:5935 / 6062:13492): 48px row, padding 14, gap 10, radius 6.
+         Icon 24 at x14, label at x48 (#8F8F8F, Inter 14), shortcut right-aligned (#6B6B6B),
+         chevron / check 24px flush right. Hover and selected rows fill #1F1F1F; selected adds an accent check. -->
+    <SolidColorBrush x:Key="Brush.Option.Hover" Color="{ctl:Tone #1F1F1F}" />
+
+    <Style x:Key="{x:Type MenuItem}" TargetType="MenuItem">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="Foreground" Value="{StaticResource Brush.FG.A2}" />
+        <Setter Property="FontFamily" Value="{StaticResource Font.Inter}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Height" Value="48" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+        <!-- Submenu: 11px right of the parent panel, first row level with the parent row. -->
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                    <Grid>
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="14,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="34" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ContentPresenter x:Name="IconHost" ContentSource="Icon" Width="24" Height="24"
+                                                  HorizontalAlignment="Left" VerticalAlignment="Center" />
+                                <c:SvgIcon x:Name="CheckLeft" Glyph="menu-check" HorizontalAlignment="Left"
+                                           Visibility="Collapsed" />
+                                <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True"
+                                                  VerticalAlignment="Center" TextBlock.Foreground="{TemplateBinding Foreground}" />
+                                <TextBlock x:Name="Gesture" Grid.Column="2" Text="{TemplateBinding InputGestureText}"
+                                           Margin="10,0,0,0" Foreground="{StaticResource Brush.FG.A3}"
+                                           VerticalAlignment="Center" HorizontalAlignment="Right" />
+                                <c:SvgIcon x:Name="Chevron" Grid.Column="3" Glyph="chevron-right" Margin="10,0,0,0"
+                                           Visibility="Collapsed" />
+                                <c:SvgIcon x:Name="Check" Grid.Column="3" Glyph="menu-check" Margin="10,0,0,0"
+                                           Visibility="Collapsed" />
+                            </Grid>
+                        </Border>
+                        <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsSubmenuOpen}" Placement="Right"
+                               HorizontalOffset="-1" VerticalOffset="-10" AllowsTransparency="True" Focusable="False"
+                               PopupAnimation="Fade">
+                            <ContentControl Template="{StaticResource MenuSurface}" MinWidth="297">
+                                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                            </ContentControl>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource Brush.Option.Hover}" />
+                        </Trigger>
+                        <Trigger Property="IsSubmenuOpen" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource Brush.Option.Hover}" />
+                        </Trigger>
+                        <Trigger Property="Role" Value="SubmenuHeader">
+                            <Setter TargetName="Chevron" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="Role" Value="TopLevelHeader">
+                            <Setter TargetName="Chevron" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource Brush.Option.Hover}" />
+                            <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <!-- Submenu rows (Figma "Profiles" 6648:20666) put the check in the icon slot instead. -->
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsChecked" Value="True" />
+                                <Condition Property="Tag" Value="check-left" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Check" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="IconHost" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="CheckLeft" Property="Visibility" Value="Visible" />
+                        </MultiTrigger>
+                        <!-- Placeholder rows ("No audio tracks"): dimmed label, no hover. -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{StaticResource Brush.FG.A3}" />
+                            <Setter Property="Cursor" Value="Arrow" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

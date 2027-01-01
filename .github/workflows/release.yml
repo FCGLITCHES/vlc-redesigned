@@ -1,0 +1,32 @@
+name: Release
+# A tag such as v1.1.0 makes a draft release with the Windows installer and zip. The APK is added by hand.
+on:
+  push: { tags: ['v*'] }
+permissions: { contents: write }
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 9.0.x }
+      - name: Publish
+        shell: pwsh
+        run: |
+          $v = '${{ github.ref_name }}'.TrimStart('v')
+          "V=$v" >> $env:GITHUB_ENV
+          dotnet publish src/VlcRedesign -c Release -r win-x64 --self-contained -p:DebugType=none -p:Version=$v -o out/app -nologo
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item LICENSE, THIRD-PARTY.md, LICENSES out/app -Recurse
+      - name: Installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$env:V" installer\setup.iss
+          if ($LASTEXITCODE) { exit 1 }
+          7z a -mx7 "out\vlc-redesigned-$env:V-win64.zip" .\out\app\* | Out-Null
+          Get-ChildItem out -File | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)" } | Set-Content out\SHA256SUMS.txt
+      - name: Draft release
+        shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release create $env:GITHUB_REF_NAME (Get-ChildItem out -File).FullName --draft --title "VLC Redesigned $env:V" --notes-file docs/release-notes.md
