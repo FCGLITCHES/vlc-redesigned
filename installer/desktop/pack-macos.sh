@@ -32,8 +32,8 @@ cp "$repo/LICENSE" "$repo/THIRD-PARTY.md" "$inside/Resources/"; cp -R "$repo/LIC
 exe="$inside/MacOS/VlcRedesign"; chmod +x "$exe"
 install_name_tool -add_rpath @executable_path/../Frameworks/libvlc/lib -add_rpath @executable_path "$exe"
 # Signed for this machine only ("-"): Apple's notarisation needs a developer account.
-find "$inside/MacOS" -name '*.dylib' -exec codesign --force --sign - {} +
-codesign --force --deep --sign - --entitlements "$here/macos.entitlements" "$bundle"
+find "$inside/MacOS" -name '*.dylib' -exec codesign --force --timestamp=none --sign - {} +
+codesign --force --deep --timestamp=none --sign - --entitlements "$here/macos.entitlements" "$bundle"
 codesign --verify --verbose "$bundle"
 
 ln -s /Applications "$work/dmg/Applications"
