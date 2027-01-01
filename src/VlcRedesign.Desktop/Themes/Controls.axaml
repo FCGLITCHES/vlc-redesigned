@@ -1,0 +1,256 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:shell="clr-namespace:System.Windows.Shell"
+                    xmlns:wc="clr-namespace:System.Windows.Controls"
+                    xmlns:ctl="clr-namespace:VlcRedesign.Controls">
+    <!-- The WPF app's Themes/Controls.xaml: same sizes, colours and states. -->
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="/Themes/Tokens.axaml" />
+    </ResourceDictionary.MergedDictionaries>
+
+    <!-- Only its name is asked for: the ring itself is drawn by the focus adorner (Compat/Elements.cs). -->
+    <ControlTheme x:Key="ActionFocusCue" TargetType="Button" />
+
+    <!-- Bare icon button; hover matches Figma "Icon Wrapper" (rgba(255,255,255,0.06), radius 4). -->
+    <ControlTheme x:Key="IconButton" TargetType="Button">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="Button">
+                <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover /template/ Border#Bd">
+            <Setter Property="Background" Value="{StaticResource Brush.Hover}" />
+        </Style>
+        <Style Selector="^:disabled /template/ Border#Bd">
+            <Setter Property="Opacity" Value="0.4" />
+        </Style>
+    </ControlTheme>
+
+    <!-- Icon button that takes keyboard focus (Tab, then Enter/Space), with an accent ring while focused. -->
+    <ControlTheme x:Key="FocusIconButton" TargetType="Button">
+        <Setter Property="Focusable" Value="True" />
+        <Setter Property="FocusAdorner" Value="{x:Null}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="Button">
+                <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="14" BorderThickness="1.5"
+                        BorderBrush="Transparent" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover /template/ Border#Bd">
+            <Setter Property="Background" Value="{StaticResource Brush.Hover}" />
+        </Style>
+        <Style Selector="^:focus /template/ Border#Bd">
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent.Main}" />
+        </Style>
+    </ControlTheme>
+
+    <!-- 30px square around a 24px icon: 3px on every side. -->
+    <ControlTheme x:Key="IconWrapper" TargetType="Button" BasedOn="{StaticResource IconButton}">
+        <Setter Property="Width" Value="30" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="Padding" Value="3" />
+    </ControlTheme>
+
+    <!-- Figma "play" component: accent fill (play) / #6B6B6B fill (pause), radius 6, 54px wide. -->
+    <ControlTheme x:Key="PlayButton" TargetType="Button">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+        <Setter Property="Width" Value="54" />
+        <Setter Property="Padding" Value="17,2,15,2" />
+        <Setter Property="Background" Value="{DynamicResource Brush.Accent.Main}" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="Button">
+                <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^[Tag=pause]">
+            <Setter Property="Background" Value="{StaticResource Brush.FG.A3}" />
+            <Setter Property="Padding" Value="15,2,15,2" />
+        </Style>
+        <!-- Hovering the pause state shows the accent, like the play state. -->
+        <Style Selector="^[Tag=pause]:pointerover">
+            <Setter Property="Background" Value="{DynamicResource Brush.Accent.Main}" />
+        </Style>
+    </ControlTheme>
+
+    <!-- Figma "Current Time" / "Duration": 76x28, radius 6, hover fill #090909, Inter 15 #8F8F8F. -->
+    <ControlTheme x:Key="TimeButton" TargetType="Button">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+        <Setter Property="Width" Value="76" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Padding" Value="0,2" />
+        <Setter Property="FontFamily" Value="{StaticResource Font.Inter}" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="Foreground" Value="{StaticResource Brush.FG.A2}" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="Button">
+                <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover /template/ Border#Bd">
+            <Setter Property="Background" Value="{StaticResource Brush.BG.B2}" />
+        </Style>
+    </ControlTheme>
+
+    <!-- Breadcrumb link in the top bar: radius 6, 4px right padding. -->
+    <ControlTheme x:Key="LinkButton" TargetType="Button">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+        <Setter Property="Padding" Value="0,0,4,0" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="Button">
+                <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover /template/ Border#Bd">
+            <Setter Property="Background" Value="{StaticResource Brush.Hover}" />
+        </Style>
+    </ControlTheme>
+
+    <!-- A text box without a frame of its own; the boxes of the app bring their frame. -->
+    <ControlTheme x:Key="{x:Type TextBox}" TargetType="TextBox">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="FontFamily" Value="{StaticResource Font.Inter}" />
+        <Setter Property="Foreground" Value="{StaticResource Brush.FG.A1}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource Brush.Accent.Main}" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource Brush.Accent.Main}" />
+        <Setter Property="Cursor" Value="IBeam" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Hidden" />
+        <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="TextBox">
+                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}"
+                        CornerRadius="{TemplateBinding CornerRadius}">
+                    <ScrollViewer x:Name="PART_ScrollViewer"
+                                  HorizontalScrollBarVisibility="{TemplateBinding (ScrollViewer.HorizontalScrollBarVisibility)}"
+                                  VerticalScrollBarVisibility="{TemplateBinding (ScrollViewer.VerticalScrollBarVisibility)}">
+                        <TextPresenter x:Name="PART_TextPresenter" Text="{TemplateBinding Text, Mode=TwoWay}"
+                                       CaretIndex="{TemplateBinding CaretIndex}" SelectionStart="{TemplateBinding SelectionStart}"
+                                       SelectionEnd="{TemplateBinding SelectionEnd}" TextAlignment="{TemplateBinding TextAlignment}"
+                                       TextWrapping="{TemplateBinding TextWrapping}" LineHeight="{TemplateBinding LineHeight}"
+                                       PasswordChar="{TemplateBinding PasswordChar}" RevealPassword="{TemplateBinding RevealPassword}"
+                                       SelectionBrush="{TemplateBinding SelectionBrush}" CaretBrush="{TemplateBinding CaretBrush}"
+                                       HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                       VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </ScrollViewer>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <!-- Current Time "click" state: #090909 field, #EAEAEA digits, 1px accent caret. -->
+    <ControlTheme x:Key="TimeEditor" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="Width" Value="76" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="Foreground" Value="{StaticResource Brush.FG.Bright}" />
+        <Setter Property="wc:TextBox.SelectionOpacity" Value="0.35" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Background" Value="{StaticResource Brush.BG.B2}" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="6,0" />
+        <Setter Property="MaxLength" Value="9" />
+    </ControlTheme>
+
+    <ControlTheme x:Key="BarText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource Font.Inter}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Foreground" Value="{StaticResource Brush.FG.A2}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </ControlTheme>
+
+    <!-- Slim overlay scrollbar for panels and lists: 4px #2A2A2A thumb, no track or arrows. -->
+    <ControlTheme x:Key="SlimThumb" TargetType="Thumb">
+        <Setter Property="MinHeight" Value="16" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="Thumb">
+                <Border Background="{ctl:Tone #2A2A2A}" CornerRadius="2" />
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+    <ControlTheme x:Key="SlimScrollBar" TargetType="ScrollBar">
+        <Setter Property="Width" Value="4" />
+        <Setter Property="MinWidth" Value="4" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="ScrollBar">
+                <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="{TemplateBinding Orientation}"
+                       Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                       Value="{TemplateBinding Value, Mode=TwoWay}" ViewportSize="{TemplateBinding ViewportSize}">
+                    <Track.Thumb>
+                        <Thumb Theme="{StaticResource SlimThumb}" />
+                    </Track.Thumb>
+                </Track>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+    <ControlTheme x:Key="PanelScroll" TargetType="ScrollViewer">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="ctl:SmoothScrolling.IsEnabled" Value="True" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="ScrollViewer">
+                <Panel>
+                    <ScrollContentPresenter x:Name="PART_ContentPresenter" Background="{TemplateBinding Background}"
+                                            Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" />
+                    <ScrollBar x:Name="PART_VerticalScrollBar" Theme="{StaticResource SlimScrollBar}"
+                               HorizontalAlignment="Right" Margin="0,4,4,4" Orientation="Vertical" />
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+    <!-- The channel list: rows that draw themselves, without the list's own selection and hover colours. -->
+    <ControlTheme x:Key="BareList" TargetType="ListBox">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="ListBox">
+                <ScrollViewer x:Name="PART_ScrollViewer" Theme="{StaticResource PanelScroll}" Background="{TemplateBinding Background}"
+                              HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <ItemsPresenter x:Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                </ScrollViewer>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+    <ControlTheme x:Key="BareListItem" TargetType="ListBoxItem">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="ListBoxItem">
+                <ContentPresenter x:Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+    <!-- A scroll viewer without a style of its own: the text boxes', and plain ones. -->
+    <ControlTheme x:Key="{x:Type ScrollViewer}" TargetType="ScrollViewer" BasedOn="{StaticResource PanelScroll}">
+        <Setter Property="ctl:SmoothScrolling.IsEnabled" Value="False" />
+    </ControlTheme>
+</ResourceDictionary>

@@ -1,0 +1,156 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:app="clr-namespace:VlcRedesign"
+                    xmlns:ctl="clr-namespace:VlcRedesign.Controls">
+    <!-- The WPF app's Themes/Menus.xaml: same sizes, colours and states. -->
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="/Themes/Controls.axaml" />
+    </ResourceDictionary.MergedDictionaries>
+
+    <!-- Figma "menu" (6062:13354): rgba(25,25,25,0.95), radius 10, padding 4,
+         shadow 0 8 15 rgba(0,0,0,0.46). Option lists 265 wide, main menu 375, right-click menu 292 (+32 shadow margin). -->
+    <SolidColorBrush x:Key="Brush.Menu" Color="{ctl:Tone #F2191919}" />
+
+    <ControlTheme x:Key="{x:Type ContextMenu}" TargetType="ContextMenu">
+        <Setter Property="FontFamily" Value="{StaticResource Font.Inter}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Foreground" Value="{StaticResource Brush.FG.A2}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="MinWidth" Value="297" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="ContextMenu">
+                <!-- Outer margin leaves room for the drop shadow inside the transparent popup. -->
+                <Border Margin="16,6,16,26" Background="{StaticResource Brush.Menu}" CornerRadius="10" Padding="4"
+                        BoxShadow="0 8 15 0 #75000000">
+                    <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsPresenter x:Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"
+                                        KeyboardNavigation.TabNavigation="Continue" />
+                    </ScrollViewer>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <!-- Tooltips use the menu surface at a smaller size: radius 8, Inter 12.5 in #EAEAEA. A trailing shortcut,
+         as in "Mute (M)", is shown as key chips (TipText). -->
+    <ctl:TipText x:Key="TipText" />
+
+    <ControlTheme x:Key="{x:Type ToolTip}" TargetType="ToolTip">
+        <Setter Property="FontFamily" Value="{StaticResource Font.Inter}" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="Foreground" Value="{StaticResource Brush.FG.Bright}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="ToolTip">
+                <Border Margin="10,4,10,14" Background="{StaticResource Brush.Menu}" CornerRadius="8"
+                        BorderBrush="{ctl:Tone #0FFFFFFF}" BorderThickness="1" Padding="10,5,6,5" MaxWidth="360"
+                        BoxShadow="0 4 8 0 #80000000">
+                    <StackPanel Orientation="Horizontal">
+                        <ContentPresenter VerticalAlignment="Center" Margin="0,0,4,0" MaxWidth="340" TextBlock.TextWrapping="Wrap"
+                                          Content="{Binding Content, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource TipText}, ConverterParameter=label}" />
+                        <ItemsControl VerticalAlignment="Center" Focusable="False"
+                                      ItemsSource="{Binding Content, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource TipText}, ConverterParameter=keys}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border MinWidth="20" Height="20" Margin="4,0,0,0" Padding="6,0" CornerRadius="5"
+                                            Background="{ctl:Tone #2C2C2C}">
+                                        <TextBlock Text="{Binding}" FontSize="11" FontWeight="SemiBold"
+                                                   Foreground="{ctl:Tone #BDBDBD}" HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type Separator}" TargetType="Separator">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="Separator">
+                <Border Height="1" Background="{StaticResource Brush.Divider.Dim}" />
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <!-- Figma "option" (2107:5935 / 6062:13492): 48px row, padding 14, gap 10, radius 6.
+         Icon 24 at x14, label at x48 (#8F8F8F, Inter 14), shortcut right-aligned (#6B6B6B),
+         chevron / check 24px flush right. Hover and selected rows fill #1F1F1F; selected adds an accent check. -->
+    <SolidColorBrush x:Key="Brush.Option.Hover" Color="{ctl:Tone #1F1F1F}" />
+
+    <ControlTheme x:Key="{x:Type MenuItem}" TargetType="MenuItem">
+        <Setter Property="Foreground" Value="{StaticResource Brush.FG.A2}" />
+        <Setter Property="FontFamily" Value="{StaticResource Font.Inter}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Height" Value="48" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="MenuItem">
+                <Panel>
+                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="14,0">
+                        <Grid ColumnDefinitions="34,*,Auto,Auto">
+                            <ContentPresenter x:Name="PART_IconPresenter" Content="{TemplateBinding Icon}" Width="24" Height="24"
+                                              HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            <ctl:SvgIcon x:Name="CheckLeft" Glyph="menu-check" HorizontalAlignment="Left" IsVisible="False" />
+                            <ContentPresenter x:Name="PART_HeaderPresenter" Grid.Column="1" Content="{TemplateBinding Header}"
+                                              ContentTemplate="{TemplateBinding HeaderTemplate}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="Gesture" Grid.Column="2" Text="{TemplateBinding app:ElementExtensions.Gesture}"
+                                       Margin="10,0,0,0" Foreground="{StaticResource Brush.FG.A3}"
+                                       VerticalAlignment="Center" HorizontalAlignment="Right" />
+                            <ctl:SvgIcon x:Name="Chevron" Grid.Column="3" Glyph="chevron-right" Margin="10,0,0,0" IsVisible="False" />
+                            <ctl:SvgIcon x:Name="Check" Grid.Column="3" Glyph="menu-check" Margin="10,0,0,0" IsVisible="False" />
+                        </Grid>
+                    </Border>
+                    <!-- Submenu: 11px right of the parent panel, first row level with the parent row. -->
+                    <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsSubMenuOpen, Mode=TwoWay}" Placement="RightEdgeAlignedTop"
+                           HorizontalOffset="-1" VerticalOffset="-10" IsLightDismissEnabled="False" WindowManagerAddShadowHint="False">
+                        <Border Margin="16,6,16,26" Background="{StaticResource Brush.Menu}" CornerRadius="10" Padding="4" MinWidth="265"
+                                BoxShadow="0 8 15 0 #75000000">
+                            <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsPresenter x:Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                            </ScrollViewer>
+                        </Border>
+                    </Popup>
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:selected /template/ Border#Bd">
+            <Setter Property="Background" Value="{StaticResource Brush.Option.Hover}" />
+        </Style>
+        <Style Selector="^:open /template/ Border#Bd">
+            <Setter Property="Background" Value="{StaticResource Brush.Option.Hover}" />
+        </Style>
+        <Style Selector="^:not(:empty) /template/ ctl|SvgIcon#Chevron">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="^[IsChecked=True] /template/ Border#Bd">
+            <Setter Property="Background" Value="{StaticResource Brush.Option.Hover}" />
+        </Style>
+        <Style Selector="^[IsChecked=True] /template/ ctl|SvgIcon#Check">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <!-- Submenu rows (Figma "Profiles" 6648:20666) put the check in the icon slot instead. -->
+        <Style Selector="^[IsChecked=True][Tag=check-left] /template/ ctl|SvgIcon#Check">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="^[IsChecked=True][Tag=check-left] /template/ ContentPresenter#PART_IconPresenter">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="^[IsChecked=True][Tag=check-left] /template/ ctl|SvgIcon#CheckLeft">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <!-- Placeholder rows ("No audio tracks"): dimmed label, no hover. -->
+        <Style Selector="^:disabled">
+            <Setter Property="Foreground" Value="{StaticResource Brush.FG.A3}" />
+            <Setter Property="Cursor" Value="Arrow" />
+        </Style>
+    </ControlTheme>
+</ResourceDictionary>

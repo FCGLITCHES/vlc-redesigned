@@ -1,0 +1,137 @@
+<w:Window x:Class="VlcRedesign.MainWindow"
+          xmlns="https://github.com/avaloniaui"
+          xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+          xmlns:w="clr-namespace:System.Windows"
+          xmlns:wc="clr-namespace:System.Windows.Controls"
+          xmlns:shell="clr-namespace:System.Windows.Shell"
+          xmlns:c="clr-namespace:VlcRedesign.Controls"
+          Title="VLC Media Player"
+          Icon="avares://VlcRedesign/Assets/app.ico"
+          Width="1280" Height="760" MinWidth="720" MinHeight="400"
+          WindowStartupLocation="CenterScreen"
+          Background="{StaticResource Brush.BG.A3}"
+          FontFamily="{StaticResource Font.Inter}"
+          UseLayoutRounding="True"
+          DragDrop.AllowDrop="True">
+
+    <w:Window.Chrome>
+        <shell:WindowChrome CaptionHeight="46" ResizeBorderThickness="6" />
+    </w:Window.Chrome>
+
+    <Grid x:Name="Root" Background="{StaticResource Brush.BG.A3}" RowDefinitions="46,*,54">
+        <!-- Figma's bar is 40px; 6px extra top padding keeps the logo off the window edge. -->
+
+        <!-- Video: inset 10px left/right, flush with both bars, radius 9 (inner edge of Figma's 20px r19 frame). -->
+        <c:VideoSurface x:Name="Video" Grid.Row="1" Margin="10,0,10,0" CornerRadius="9" Background="Black" />
+        <!-- Behind audio-only items, in place of the black video area. -->
+        <c:AudioVisualizer x:Name="Visualizer" Grid.Row="1" Margin="10,0,10,0" IsVisible="False" />
+
+        <!-- Top bar (Figma "topbar": 40px, #1B1B1B, 6px padding) -->
+        <Grid x:Name="TopBar" Grid.Row="0" Background="{StaticResource Brush.BG.A3}">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="6,12,0,6">
+                <Border Padding="7,2" VerticalAlignment="Center">
+                    <c:SvgIcon Glyph="logo" />
+                </Border>
+                <Button x:Name="MoreButton" Theme="{StaticResource IconButton}" Padding="3" Margin="7,0,0,0"
+                        ToolTip.Tip="Menu" Click="MoreButton_Click">
+                    <c:SvgIcon Glyph="more" />
+                </Button>
+                <Button x:Name="SidebarButton" Theme="{StaticResource IconButton}" Padding="3" Margin="10,0,0,0"
+                        ToolTip.Tip="Library (Ctrl + L)" Click="SidebarButton_Click">
+                    <c:SvgIcon Glyph="sidebar" />
+                </Button>
+                <Border x:Name="TopDivider" Padding="0,2" VerticalAlignment="Center">
+                    <c:SvgIcon Glyph="divider" />
+                </Border>
+                <Button x:Name="FolderButton" Theme="{StaticResource LinkButton}" Click="FolderButton_Click"
+                        ToolTip.Tip="Open the current folder">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Padding="2">
+                            <c:SvgIcon Glyph="folder" />
+                        </Border>
+                        <TextBlock x:Name="FolderText" Theme="{StaticResource BarText}" Margin="4,0,0,0"
+                                   Text="Videos" MaxWidth="160" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <TextBlock x:Name="TitleText" Theme="{StaticResource BarText}" HorizontalAlignment="Center" Margin="0,6,0,0"
+                       TextTrimming="CharacterEllipsis" Text="VLC Media Player" IsHitTestVisible="False" />
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,6,6">
+                <Button x:Name="MinimizeButton" Theme="{StaticResource IconButton}" Padding="6,3" Click="MinimizeButton_Click">
+                    <c:SvgIcon Glyph="minimize" />
+                </Button>
+                <Button x:Name="PipButton" Theme="{StaticResource IconButton}" Padding="6,3"
+                        ToolTip.Tip="Miniplayer" Click="PipButton_Click">
+                    <c:SvgIcon Glyph="ui-pip" />
+                </Button>
+                <Button x:Name="MaximizeButton" Theme="{StaticResource IconButton}" Padding="6,3" Click="MaximizeButton_Click">
+                    <c:SvgIcon Glyph="maximize" />
+                </Button>
+                <Button x:Name="FullscreenButton" Theme="{StaticResource IconButton}" Padding="6,3"
+                        ToolTip.Tip="Fullscreen (F)" Click="FullscreenButton_Click">
+                    <c:SvgIcon Glyph="fullscreen" />
+                </Button>
+                <Button x:Name="CloseButton" Theme="{StaticResource IconButton}" Padding="6,3" Click="CloseButton_Click">
+                    <c:SvgIcon Glyph="close" />
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- Controls (Figma "Controls": 54px, #1B1B1B, padding 20/11, gap 20) -->
+        <Grid x:Name="ControlsBar" Grid.Row="2" Background="{StaticResource Brush.BG.A3}">
+            <Grid Margin="20,11" ColumnDefinitions="Auto,20,*,20,Auto,20,Auto,20,Auto">
+                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                    <Button x:Name="PreviousButton" Theme="{StaticResource IconButton}" Padding="3,2"
+                            ToolTip.Tip="Previous (P)" Click="PreviousButton_Click">
+                        <c:SvgIcon Glyph="previous" />
+                    </Button>
+                    <Button x:Name="PlayButton" Theme="{StaticResource PlayButton}" Margin="8,0" Height="28" Click="PlayButton_Click">
+                        <c:SvgIcon x:Name="PlayGlyph" Glyph="play" />
+                    </Button>
+                    <Button x:Name="NextButton" Theme="{StaticResource IconButton}" Padding="3,2"
+                            ToolTip.Tip="Next (N)" Click="NextButton_Click">
+                        <c:SvgIcon Glyph="next" />
+                    </Button>
+                </StackPanel>
+
+                <Grid Grid.Column="2" ColumnDefinitions="76,8,*,8,76">
+                    <Button x:Name="CurrentTimeButton" Grid.Column="0" Theme="{StaticResource TimeButton}"
+                            Content="00:00:00" ToolTip.Tip="Jump to time" Click="CurrentTimeButton_Click" />
+                    <wc:TextBox x:Name="CurrentTimeEditor" Grid.Column="0" Theme="{StaticResource TimeEditor}" IsVisible="False" />
+                    <c:SeekBar x:Name="Seek" Grid.Column="2" />
+                    <Button x:Name="DurationButton" Grid.Column="4" Theme="{StaticResource TimeButton}"
+                            Content="00:00:00" ToolTip.Tip="Show remaining time" Click="DurationButton_Click" />
+                </Grid>
+
+                <StackPanel Grid.Column="4" Orientation="Horizontal">
+                    <Button x:Name="MuteButton" Theme="{StaticResource IconButton}" ToolTip.Tip="Mute (M)" Click="MuteButton_Click">
+                        <c:SvgIcon x:Name="VolumeGlyph" Glyph="volume" />
+                    </Button>
+                    <c:VolumeMeter x:Name="Volume" Margin="8,0,0,0" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="6" Orientation="Horizontal">
+                    <Button x:Name="AudioTrackButton" Theme="{StaticResource IconWrapper}" ToolTip.Tip="Audio track"
+                            Click="AudioTrackButton_Click">
+                        <c:SvgIcon Glyph="audio-track" />
+                    </Button>
+                    <Button x:Name="SubtitlesButton" Theme="{StaticResource IconWrapper}" Margin="12,0,0,0"
+                            ToolTip.Tip="Subtitles" Click="SubtitlesButton_Click">
+                        <c:SvgIcon Glyph="subtitles" />
+                    </Button>
+                    <Button x:Name="PlaybackSettingsButton" Theme="{StaticResource IconWrapper}" Margin="12,0,0,0"
+                            ToolTip.Tip="Playback settings" Click="PlaybackSettingsButton_Click">
+                        <c:SvgIcon Glyph="playback-settings" />
+                    </Button>
+                </StackPanel>
+
+                <Button x:Name="PlaylistButton" Grid.Column="8" Theme="{StaticResource IconWrapper}"
+                        ToolTip.Tip="Playlist" Click="PlaylistButton_Click">
+                    <c:SvgIcon Glyph="playlist" />
+                </Button>
+            </Grid>
+        </Grid>
+    </Grid>
+</w:Window>

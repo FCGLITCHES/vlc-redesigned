@@ -1,0 +1,118 @@
+using System.IO;
+using System.IO.Pipes;
+using System.Windows.Input;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Markup.Xaml;
+using Avalonia.Styling;
+using VlcRedesign.Controls;
+using VlcRedesign.Platform;
+
+namespace VlcRedesign;
+
+public partial class App : Avalonia.Application
+{
+    private CancellationTokenSource? _pipeCts;
+
+    /// <summary>Set to open the app again once this one has closed: the file to play, or "" for none.</summary>
+    internal static string? ReopenWith;
+
+    public override void Initialize()
+    {
+        Services.Diagnostics.Mark("OnStartup");
+        Name = "VLC Media Player";
+        RequestedThemeVariant = Tone.Light ? ThemeVariant.Light : ThemeVariant.Dark;
+        AvaloniaXamlLoader.Load(this);
+    }
+
+    public override void OnFrameworkInitializationCompleted()
+    {
+        Modal.Start();
+        Mouse.Start();
+        Keyboard.Start();
+        TestInput.Start();
+        if (Services.Diagnostics.Trace != null)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, ex) => Services.Diagnostics.Note("unhandled (UI): " + ex.Exception);
+            AppDomain.CurrentDomain.UnhandledException += (_, ex) => Services.Diagnostics.Note("unhandled: " + ex.ExceptionObject);
+            TaskScheduler.UnobservedTaskException += (_, ex) => Services.Diagnostics.Note("unobserved task: " + ex.Exception);
+        }
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            var args = desktop.Args ?? [];
+            desktop.Exit += (_, _) => OnExit();
+            desktop.ShutdownRequested += (_, _) => Lifetime.Closing = true;
+            var window = new MainWindow();
+            Services.Diagnostics.Mark("MainWindow constructed");
+            desktop.MainWindow = window;
+            if (args.Length > 0) window.OpenPaths(args);
+            window.Show();
+            Services.Diagnostics.Mark("window shown");
+            window.TakeForeground();
+            if (Program.IsFirstInstance)
+            {
+                _pipeCts = new CancellationTokenSource();
+                _ = ListenForOtherInstancesAsync(window, _pipeCts.Token);
+            }
+            // macOS hands files opened from Finder to the running app this way.
+            if (this.TryGetFeature(typeof(IActivatableLifetime)) is IActivatableLifetime activatable)
+                activatable.Activated += (_, e) =>
+                {
+                    if (e is FileActivatedEventArgs files)
+                        window.OpenForwarded(files.Files.Select(f => Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(f)).OfType<string>());
+                    else if (e.Kind == ActivationKind.Reopen) window.BringToFront();
+                };
+        }
+        base.OnFrameworkInitializationCompleted();
+    }
+
+    private void OnExit()
+    {
+        Lifetime.Closing = true;
+        _pipeCts?.Cancel();
+        Program.InstanceMutex?.Dispose();
+        if (ReopenWith == null || Environment.ProcessPath is not { } exe) return;
+        // An AppImage runs from a mount that goes when it ends: start the image itself.
+        if (Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } image) exe = image;
+        var start = new System.Diagnostics.ProcessStartInfo(exe);
+        if (ReopenWith.Length > 0) start.ArgumentList.Add(ReopenWith);
+        try { System.Diagnostics.Process.Start(start)?.Dispose(); }
+        catch (System.ComponentModel.Win32Exception) { }
+    }
+
+    private static async Task ListenForOtherInstancesAsync(MainWindow window, CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                await using var server = new NamedPipeServerStream(Program.InstanceName, PipeDirection.InOut, 1,
+                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                await server.WaitForConnectionAsync(ct);
+                using var reader = new StreamReader(server);
+                var paths = new List<string>();
+                string? line;
+                while (!string.IsNullOrEmpty(line = await reader.ReadLineAsync(ct))) paths.Add(line);
+                bool taken = await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    if (!window.TakesOtherLaunches(paths.Count > 0)) return false;
+                    window.BringToFront();
+                    if (paths.Count > 0) window.OpenForwarded(paths);
+                    return true;
+                });
+                await server.WriteAsync(new[] { taken ? Program.Taken : (byte)'0' }, ct);
+                using var answered = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                answered.CancelAfter(1000);
+                try { await server.ReadAsync(new byte[1], answered.Token); }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (IOException)
+            {
+                // Client vanished mid-message; keep listening.
+            }
+        }
+    }
+}
