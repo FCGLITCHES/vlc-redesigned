@@ -140,7 +140,7 @@ The same design, made for touch. Videos and music keep playing when you leave th
 | **Y** | Lyrics | **Ctrl+T** | Picture in picture |
 | **Page Up / Down** | Change channel | **Ctrl+L** | Library |
 
-Every one of them can be changed in the app's menu.
+You can change most of them under **⋯ → Keyboard Shortcuts** in the app.
 
 ## Privacy
 
