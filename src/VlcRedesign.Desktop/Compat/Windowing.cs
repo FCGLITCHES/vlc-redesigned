@@ -120,10 +120,22 @@ namespace System.Windows
         protected override void OnOpened(EventArgs e)
         {
             base.OnOpened(e);
+            if (_owner != null) KeepOnScreen();
             Remember();
             if (_rendered) return;
             _rendered = true;
             RequestAnimationFrame(_ => Dispatcher.Post(() => ContentRendered?.Invoke(this, EventArgs.Empty), DispatcherPriority.Background));
+        }
+
+        /// <summary>A dialog centred on a small window near the edge would stick out of the screen: moved back onto it.</summary>
+        private void KeepOnScreen()
+        {
+            if (Screens.ScreenFromWindow(this) is not { } screen) return;
+            var area = screen.WorkingArea;
+            var size = PixelSize.FromSize(ClientSize, RenderScaling);
+            var at = Position;
+            var to = new PixelPoint(Math.Max(area.X, Math.Min(at.X, area.Right - size.Width)), Math.Max(area.Y, Math.Min(at.Y, area.Bottom - size.Height)));
+            if (to != at) Position = to;
         }
 
         public override void Show()

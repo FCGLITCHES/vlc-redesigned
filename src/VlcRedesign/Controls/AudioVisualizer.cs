@@ -199,7 +199,7 @@ public sealed class AudioVisualizer : DrawnElement
         for (int i = 0; i < Bands; i++)
         {
             float ambient = (float)(0.10 + 0.07 * Math.Sin(_time * 1.3 + i * 0.31) + 0.05 * Math.Sin(_time * 0.7 - i * 0.17));
-            _target[i] = !playing ? 0 : live ? MathF.Pow(bands[i], 1.35f) : (_spectrum == null || _spectrum.Failed ? ambient : 0);
+            _target[i] = !playing ? 0 : live ? MathF.Pow(bands[i], 1.35f) : (SystemFeatures.FFmpeg && (_spectrum == null || _spectrum.Failed) ? ambient : 0);
         }
         _live = live;
 

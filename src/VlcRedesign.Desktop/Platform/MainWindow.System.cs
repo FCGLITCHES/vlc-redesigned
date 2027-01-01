@@ -105,6 +105,15 @@ public partial class MainWindow
     {
         if (_settings.WindowMaximized && _settings.General.Bool("interface.remember")) WindowState = WindowState.Maximized;
         Dispatcher.Post(() => _mediaControls = MediaControls.TryCreate(this, _player), DispatcherPriority.ApplicationIdle);
+        if (!SystemFeatures.FFmpeg) _player.CurrentChanged += TellOfMissingFFmpeg;
+    }
+
+    /// <summary>Said once, with the first song: the visualizer stays still when nothing can read the sound.</summary>
+    private void TellOfMissingFFmpeg(object? sender, string? path)
+    {
+        if (path == null || !MediaFormats.IsAudio(path)) return;
+        _player.CurrentChanged -= TellOfMissingFFmpeg;
+        Dispatcher.Post(() => ShowOsd("No visualizer or waveform: FFmpeg 7 isn't installed"));
     }
     private MediaControls? _mediaControls;
 

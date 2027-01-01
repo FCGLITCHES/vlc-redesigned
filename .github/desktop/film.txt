@@ -33,4 +33,9 @@ shot fullscreen
 wait 800
 fullscreen
 wait 800
+library full
+libloc recent
+wait 4000
+shot recent
+wait 800
 quit

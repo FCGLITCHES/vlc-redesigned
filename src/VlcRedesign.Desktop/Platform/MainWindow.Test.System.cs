@@ -66,6 +66,29 @@ public partial class MainWindow
                 Diagnostics.Note($"dragto {arg}: done");
                 return true;
             }
+            case "dropfiles":
+            {
+                // dropfiles X,Y PATH|PATH: files dragged in from another program and let go there
+                var two = arg.Split(' ', 2);
+                if (Find(two[0]) is not { } place) { Diagnostics.Note($"dropfiles {arg}: NOT FOUND"); return true; }
+                var data = new DataTransfer();
+                foreach (var path in two[1].Split('|'))
+                {
+                    Avalonia.Platform.Storage.IStorageItem? item = Directory.Exists(path)
+                        ? await Avalonia.Platform.Storage.StorageProviderExtensions.TryGetFolderFromPathAsync(StorageProvider, path)
+                        : await Avalonia.Platform.Storage.StorageProviderExtensions.TryGetFileFromPathAsync(StorageProvider, path);
+                    if (item != null) data.Add(DataTransferItem.CreateFile(item));
+                }
+                TestInput.Drag(place.Root, "DragEnter", place.P, data);
+                await Task.Delay(50);
+                TestInput.Drag(place.Root, "DragOver", place.P, data);
+                await Task.Delay(300);
+                ScreenShot("drag");
+                TestInput.Drag(place.Root, "Drop", place.P, data);
+                await Task.Delay(50);
+                Diagnostics.Note($"dropfiles {arg}: {data.Items.Count} given");
+                return true;
+            }
             case "wheelon":
             {
                 int cut = arg.LastIndexOf(' ');
@@ -233,6 +256,14 @@ internal static class TestInput
         var args = Activator.CreateInstance(T("Raw.RawMouseWheelEventArgs"), All, null,
             [MouseDevice, (ulong)Environment.TickCount64, Root(t), at, new Vector(0, notches), Flags("RawInputModifiers", "")], null)!;
         Send(t, args);
+    }
+
+    /// <summary>A drag from another program, as the system reports it.</summary>
+    public static void Drag(TopLevel t, string what, Point at, IDataTransfer data)
+    {
+        var device = T("DragDropDevice").GetField("Instance", All)!.GetValue(null);
+        Send(t, Activator.CreateInstance(T("Raw.RawDragEvent"), All, null,
+            [device, Flags("Raw.RawDragEventType", what), Root(t), at, data, DragDropEffects.Copy | DragDropEffects.Link, Flags("RawInputModifiers", "")], null)!);
     }
 
     private static object KeyboardDevice()

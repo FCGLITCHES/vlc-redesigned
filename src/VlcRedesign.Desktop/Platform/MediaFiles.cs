@@ -163,7 +163,12 @@ public static class ShellThumbnails
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{path}|{info.Length}|{info.LastWriteTimeUtc.Ticks}|{size}")))[..32];
         var file = Path.Combine(Folder, id + ".jpg");
         if (File.Exists(file)) try { return new Bitmap(file); } catch (Exception) { }
-        if (VideoFrame.Grab(path, size) is not { } frame) return null;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var frame = QuickFrame.Grab(path, size);
+        string how = "FFmpeg";
+        if (frame == null) { frame = VideoFrame.Grab(path, size); how = "libVLC"; }
+        Diagnostics.Note($"thumbnail of {Path.GetFileName(path)}: {(frame == null ? "none" : $"{frame.PixelSize}")} by {how} in {clock.ElapsedMilliseconds} ms");
+        if (frame == null) return null;
         try
         {
             Directory.CreateDirectory(Folder);
