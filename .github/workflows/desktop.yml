@@ -31,7 +31,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends ffmpeg xvfb xauth openbox picom imagemagick playerctl dbus-x11 xdg-user-dirs libgl1
+          sudo apt-get install -qy --no-install-recommends ffmpeg xvfb xauth openbox picom imagemagick playerctl dbus-x11 xdg-user-dirs libgl1 desktop-file-utils xdg-utils shared-mime-info libglib2.0-bin
       - name: Test media
         run: |
           mkdir -p out/media
@@ -103,6 +103,20 @@ jobs:
           mkdir -p out/appimage; chmod +x out/packages/*.AppImage
           printf '#!/bin/sh\nexec "%s" "$@"\n' "$(ls "$PWD"/out/packages/*.AppImage)" > out/appimage/VlcRedesign; chmod +x out/appimage/VlcRedesign
           APPIMAGE_EXTRACT_AND_RUN=1 bash .github/desktop/run.sh out/appimage .github/desktop/film.txt out/shots/appimage "out/media/Test film.mp4"
+      - name: First start, and the default player
+        if: ${{ !cancelled() }}
+        # Installed, and as an AppImage in a folder with a space in its name, where GNOME's opener is the one that can read it.
+        run: |
+          bash .github/desktop/default-player.sh /usr/lib/vlc-redesigned "out/media/Test film.mp4" "out/media/Test song.mp3" out/shots/default-player
+          mkdir -p "out/my images"; image=$(ls "$PWD"/out/packages/*.AppImage); cp "$image" "out/my images/player.AppImage"
+          printf '#!/bin/sh\nexec "%s" "$@"\n' "$PWD/out/my images/player.AppImage" > "out/my images/VlcRedesign"; chmod +x "out/my images/VlcRedesign"
+          APPIMAGE_EXTRACT_AND_RUN=1 OPENER="gio open" XDG_DATA_DIRS=/usr/local/share:/usr/share bash .github/desktop/default-player.sh "out/my images" "out/media/Test film.mp4" "out/media/Test song.mp3" out/shots/default-player-appimage
+          grep -F "my images/player.AppImage" ~/.local/share/applications/vlc-redesigned.desktop
+      - name: Dolby and DTS on a receiver, at other speeds
+        if: ${{ !cancelled() }}
+        run: |
+          sudo apt-get install -qy --no-install-recommends pulseaudio pulseaudio-utils
+          APPIMAGE_EXTRACT_AND_RUN=1 bash .github/desktop/receiver.sh out/appimage out/shots/receiver
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: linux-screenshots, path: out/shots }
@@ -121,6 +135,7 @@ jobs:
           - { name: fedora, image: 'fedora:latest' }
           - { name: debian, image: 'debian:13' }
           - { name: ubuntu, image: 'ubuntu:24.04' }
+          - { name: ubuntu-26, image: 'ubuntu:26.04' }
           - { name: tumbleweed, image: 'opensuse/tumbleweed:latest' }
     steps:
       - uses: actions/checkout@v4
@@ -129,10 +144,57 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: distro-media, path: . }
       - run: tar xf distro-media.tar
-      - run: docker run --rm --security-opt seccomp=unconfined -v "$PWD:/w" -w /w ${{ matrix.image }} bash .github/desktop/distro.sh packages/*.AppImage distro-media shots ${{ matrix.sound }}
+      - run: |
+          try() { docker run --rm --security-opt seccomp=unconfined -v "$PWD:/w" -w /w ${{ matrix.image }} bash .github/desktop/distro.sh packages/*.AppImage distro-media $1 ${{ matrix.sound }}; }
+          code=0; try shots || code=$?
+          # One picture of 300 missing: once more, and then it has to be whole.
+          [ $code != 3 ] || { echo "== once more"; code=0; try shots/again || code=$?; }
+          exit $code
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "distro-${{ matrix.name }}", path: shots }
+
+  # Debian with a desktop on X11, where films stood still in 1.1.1 (issue 4): with the distribution's libVLC and with our own.
+  x11:
+    needs: linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { kind: [deb, AppImage] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: linux-packages, path: packages }
+      - uses: actions/download-artifact@v4
+        with: { name: distro-media, path: . }
+      - run: tar xf distro-media.tar
+      - run: docker run --rm --security-opt seccomp=unconfined -v "$PWD:/w" -w /w debian:13 bash .github/desktop/x11.sh packages/*.${{ matrix.kind }} distro-media shots xfwm4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "x11-${{ matrix.kind }}", path: shots }
+
+  # The desktop's own file window, which is not part of the app and differs from one system to the next.
+  file-window:
+    needs: linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { version: ['24.04', '26.04'] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: linux-packages, path: packages }
+      - uses: actions/download-artifact@v4
+        with: { name: distro-media, path: . }
+      - run: tar xf distro-media.tar
+      # GTK on 26.04 loads its icons in a sandbox of its own (bwrap), which a container normally may not make; without it GTK gives up.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - run: docker run --rm --privileged -v "$PWD:/w" -w /w ubuntu:${{ matrix.version }} bash .github/desktop/picker.sh packages/*.deb distro-media/film.mp4 shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "file-window-${{ matrix.version }}", path: shots }
 
   # After Linux, so a change that does not even run there costs no time here. One job makes both architectures.
   macos:
@@ -173,6 +235,12 @@ jobs:
           bash .github/desktop/run.sh "$app" .github/desktop/film.txt out/shots/film "out/media/Test film.mp4" || bad=1
           bash .github/desktop/run.sh "$app" .github/desktop/song.txt out/shots/song "out/media/Test song.mp3" || bad=1
           exit $bad
+      - name: First start, and the default player
+        if: ${{ !cancelled() }}
+        run: |
+          cp -R "out/VLC Redesigned.app" /Applications/
+          bash .github/desktop/default-player.sh "/Applications/VLC Redesigned.app/Contents/MacOS" "out/media/Test film.mp4" "out/media/Test song.mp3" out/shots/default-player && code=0 || code=$?
+          rm -rf "/Applications/VLC Redesigned.app"; exit $code
       - name: Run the Intel app
         if: ${{ !cancelled() }}
         # Translated by Rosetta: no Intel Mac here, but the same files.

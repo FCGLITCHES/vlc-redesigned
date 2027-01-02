@@ -2,6 +2,48 @@
 
 Enjoying the player? [A small tip](https://vlc.youssefbenaida.com/donate?ref=changelog-github) helps me maintain it.
 
+## 1.2.1 (Windows, Mac and Linux)
+
+**New**
+
+- **A guided first start.** A few short steps: the look, where your media is, the default player and what may go online. It's also in Settings › General, to go through again.
+- **Make it your default player for videos and music.** The same place shows what opens your files now.
+  - Windows: the installer now tells Windows what the player can open, and the button goes straight to its page in Windows' settings, where you confirm.
+  - Mac: one button for videos and one for music. From macOS 26.4 on, macOS asks about each type in turn.
+  - Linux: one button for videos and one for music. An AppImage also gets its place in the menu that way.
+- **A volume limit you can see.** Settings › Audio › Maximum volume stops the volume at 100% if you like. The volume meter is now full at your limit instead of about two thirds, and an explanation next to the setting says what louder than 100% does.
+- **What's new**, in About, next to **Leave a tip**, which used to say Donate.
+
+**Fixed**
+
+- **Linux: Dolby and DTS films are heard at every speed.** With a TV, soundbar or receiver that takes AC3, E-AC3 or DTS as it is, the sound went silent at any speed but 1x. At other speeds the app now decodes it itself.
+- **Linux: Open File and Open Folder start in your Videos**, or at home when there are none. They started at "Recent", which is often empty, so there was nothing to choose.
+- **A file window that doesn't open says why.** On a Linux desktop without a file picker for apps, Open File looked like a button that does nothing. Files on a server opened in the file manager now play too.
+- **10-bit films with an effect take half the work on Windows.** Turned, sharpened or reversed, 4K at 60 pictures a second came at 41 to 48 and now stays at 60.
+- **Films go on after the app stood still.** With an effect on, a 10-bit film could stay frozen or slow after the whole app had been suspended.
+- **No crash while radio plays in a large window on Windows.** With the Horizon picture for music, a stream could close the app.
+- **Mac: .mkv files open with a double-click** when no other player is installed, and so do .opus, .ape, .vob and others macOS has no name for.
+- **A folder with nothing to play in it says so** instead of doing nothing.
+- Switching to a profile with a higher volume limit no longer turns its volume down.
+
+**Telemetry**
+
+- **Telemetry also says what it runs on**: processor, graphics card and driver, memory, screen and language, because many faults happen on one kind of device only. Those who already have the app are told once before it's sent, with a button to turn telemetry off. It also notices when the app closed by itself, and which part was used last.
+
+## 0.5.1 (Android)
+
+- **A guided first start.** A few short steps: the look, where your media is, the default player and what may go online.
+- **Make it your default player for videos and music**, also in Settings › Playback. Android asks which app to use; choose Always.
+- **It asks for access to your media after saying what it's for**, not the moment the app opens.
+- **TV and radio lists open.** An .m3u or .pls link with many channels failed as "manifest malformed"; now its channels go in the queue. Streams without a file ending are recognised as well.
+- **Playlist files on the phone open**, when they hold addresses of channels or radio stations.
+- **More streams play.** Links with a name and password in them, and those that lead from http to https, were refused.
+- **A film that isn't completely there plays** as far as it goes, such as an .mkv that is still downloading.
+- **A second try when the phone's decoder gives up**, with Android's own decoder, from where the film stopped.
+- **Errors in plain words**, such as "There is nothing at this address any more".
+- **What's new**, in About, next to **Leave a tip**, which used to say Donate.
+- **Telemetry also says what it runs on**: the make and model of the phone or TV, processor, memory, screen and language. Those who already have the app are told once before it's sent, with a button to turn telemetry off. It also notices when the app closed by itself, and which part was used last.
+
 ## 1.2.0 (Windows, Mac and Linux)
 
 **Fixed on Mac and Linux**

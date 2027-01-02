@@ -85,10 +85,27 @@ class Screen {
 
     fun open() {
         shell("am start -W -n $APP/.MainActivity")
+        // The first start on a slow machine takes its time. When something else is in front, the picture shows what.
+        if (find(By.pkg(APP), 30_000) == null) { shot("not-open"); fail("The app is not in front: " + shell("dumpsys window").lines().filter { "mCurrentFocus" in it || "mFocusedApp" in it }) }
+        if (find(By.text(java.util.regex.Pattern.compile("Welcome to VLC.*|Recently added|Continue watching")), 4_000)?.text?.startsWith("Welcome") == true) welcome()
         allowMedia()
-        need(By.pkg(APP))
-        // Asked once, from the second start on. Back is a no.
-        if (find(By.text("Don't share"), 1_200) != null) device.pressBack()
+    }
+
+    /** The steps of a first start, answered like someone in a hurry. Telemetry stays off. */
+    fun welcome() {
+        val ok = { label: String -> if (isTv) { go(label, KeyEvent.KEYCODE_DPAD_DOWN); press(KeyEvent.KEYCODE_DPAD_CENTER) } else tap(By.text(label)) }
+        if (find(By.text("Allow access"), 1_000) != null) { shot("welcome-access"); if (isTv) waitFor("the focus on Allow access") { focus()?.label == "Allow access" }; ok("Allow access"); allowMedia() }
+        pause(1500)
+        shot("welcome-library")
+        ok("Next")
+        if (!isTv) { need(By.text("Open your files with it")); shot("welcome-default"); ok("Next") }
+        need(By.text("Going online"))
+        pause(600)
+        shot("welcome-online")
+        // On a television the switch right above the button, which has the focus, is the one for telemetry.
+        if (isTv) { press(KeyEvent.KEYCODE_DPAD_UP); press(KeyEvent.KEYCODE_DPAD_CENTER) } else device.findObjects(By.text("ON")).last().click()
+        need(By.text("OFF"))
+        ok("Start watching")
     }
 
     /** Answers Android's own permission questions, if they are asked. */

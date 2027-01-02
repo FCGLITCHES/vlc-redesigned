@@ -54,11 +54,12 @@ fun AboutScreen(vm: AppViewModel, padding: PaddingValues) {
         Spacer(Modifier.height(14.dp))
         UpdateRow(vm)
         SettingRow("Download updates by itself", detail = "On Wi-Fi. They install when you tap Update.") { VlcToggle(vm.settings.autoUpdate, { vm.settings.autoUpdate = it }) }
-        SettingRow("Donate", detail = "Goes to the maker of this app, not to VideoLAN.") {
-            VlcButton("Donate", { open("donate") }, primary = false, icon = R.drawable.vlc_ui_favorite)
+        SettingRow("Leave a tip", detail = "I make this app on my own. Even a small tip helps me maintain it.") {
+            VlcButton("Leave a tip", { open("donate") }, primary = false, icon = R.drawable.vlc_ui_favorite)
         }
+        SettingRow("What's new", detail = "What changed in every version") { VlcButton("Read", { open("changelog") }, primary = false, icon = R.drawable.vlc_ui_info) }
         SettingRow("Website") { VlcButton("Open", { open("") }, primary = false, icon = R.drawable.vlc_ui_link) }
-        SettingRow("Privacy", detail = "What this app shares, and only if you said yes") { VlcButton("Read", { open("privacy") }, primary = false, icon = R.drawable.vlc_ui_privacy) }
+        SettingRow("Privacy", detail = "What this app shares, and how to turn it off") { VlcButton("Read", { open("privacy") }, primary = false, icon = R.drawable.vlc_ui_privacy) }
         Spacer(Modifier.height(14.dp))
         Text("An unofficial project, not made or endorsed by VideoLAN, which makes the official VLC.", style = MaterialTheme.typography.bodySmall, color = Vlc.Hint)
     }
@@ -99,19 +100,22 @@ internal fun UpdateStrip(vm: AppViewModel) {
     }
 }
 
-/** Shown once, before anything is sent. Leaving it any way but OK turns telemetry off. */
+/** Shown once, before anything is sent, and once more to those who had it before it said what the device is. Leaving it any way but OK turns telemetry off. */
 @Composable
 internal fun TelemetryNotice(vm: AppViewModel) {
     val open = rememberLinks(vm)
+    val again = vm.settings.telemetryShown
     VlcDialog(
-        title = "Telemetry is on",
+        title = if (again) "Telemetry now includes your device" else "Telemetry is on",
         onDismiss = { vm.setTelemetry(false) },
         confirmLabel = "OK",
         onConfirm = { vm.setTelemetry(true) },
         dismissLabel = "Turn off",
     ) {
         Text(
-            "The app counts which parts of it are used and where errors happen, so I can see what to fix first. It's anonymous, and never includes the names of your files, what you watch, links or searches.",
+            (if (again) "Many problems happen on only one kind of phone or TV, so from this version on the app also sends its make and model, processor, memory, screen and language."
+            else "The app counts which parts of it are used, where errors happen and on what kind of device, so I can see what to fix first.") +
+                " It's anonymous, and never includes the names of your files, what you watch, links or searches.",
             style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg2,
         )
         Spacer(Modifier.height(12.dp))

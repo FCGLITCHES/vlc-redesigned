@@ -270,7 +270,9 @@ public sealed partial class PlayerService : IDisposable
         _judge.Tick += (_, _) => OnJudge();
         _oneThreadCheck.Tick += (_, _) => OnOneThreadCheck();
         _keepUp.Tick += (_, _) => OnKeepUp();
+        _gapWatch.Tick += (_, _) => OnGapWatch();
         _stereoHold.Tick += (_, _) => OnStereoHoldTick();
+        _undecodedCheck.Tick += (_, _) => OnUndecodedCheck();
         _muteCheck.Tick += (_, _) => OnMuteCheck();
         _settle.Tick += (_, _) => OnSettleTick();
         _resumeWait.Tick += (_, _) => OnResumeWait();
@@ -331,6 +333,7 @@ public sealed partial class PlayerService : IDisposable
                 _muteCheck.Start();
             }
             HoldStereoMode();
+            WatchUndecodedSound();
             if (_pendingSpu != int.MinValue)
             {
                 int spu = _pendingSpu;
@@ -393,7 +396,11 @@ public sealed partial class PlayerService : IDisposable
                     Reload(id);
                     return;
                 }
-                if (type == TrackType.Audio) HoldStereoMode();
+                if (type == TrackType.Audio)
+                {
+                    HoldStereoMode();
+                    WatchUndecodedSound();
+                }
                 UpdatePixelAspect();
                 TracksChanged?.Invoke(this, EventArgs.Empty);
             });
@@ -644,6 +651,7 @@ public sealed partial class PlayerService : IDisposable
         if (next != target && _rateStep.IsEnabled) return;
         _player.SetRate(next);
         _pictureRate = next;
+        WatchUndecodedSound();
         _rateStep.Stop();
         if (next == target) _rateTarget = null;
         else _rateStep.Start();
@@ -652,7 +660,8 @@ public sealed partial class PlayerService : IDisposable
     public event EventHandler? RateChanged;
 
     /// <summary>Opens files, folders or URLs. A single local file queues its whole folder, like VLC's "auto playlist".</summary>
-    public void Open(IEnumerable<string> inputs)
+    /// <returns>False when there was nothing to play in it, such as a folder without films or music.</returns>
+    public bool Open(IEnumerable<string> inputs)
     {
         var items = new List<string>();
         string? start = null;
@@ -662,7 +671,7 @@ public sealed partial class PlayerService : IDisposable
         if (list.Count > 0 && list.All(MediaFormats.IsSubtitle) && Current != null)
         {
             foreach (var s in list) AddSubtitle(s);
-            return;
+            return true;
         }
 
         foreach (var input in list)
@@ -685,13 +694,14 @@ public sealed partial class PlayerService : IDisposable
             }
         }
 
-        if (items.Count == 0) return;
+        if (items.Count == 0) return false;
         _queue.Clear();
         _queue.AddRange(items);
         int at = start == null ? ShuffleMode ? Random.Shared.Next(_queue.Count) : 0 : Math.Max(0, _queue.IndexOf(start));
         if (ShuffleMode) at = ShuffleAround(at);
         QueueChanged?.Invoke(this, EventArgs.Empty);
         PlayAt(at);
+        return true;
     }
 
     /// <summary>Settings → Playback → Shuffle: every queue that is opened is put in random order (the chosen item first).</summary>
@@ -1650,10 +1660,80 @@ public sealed partial class PlayerService : IDisposable
         finally { vlc_object_release(aout); }
     }
 
-    /// <summary>The player's audio output object (held; release it), or zero. It is a child object of the player.</summary>
-    private IntPtr HoldAudioOutput()
+    // ---- Undecoded sound (Linux) ----------------------------------------------------------------------------------
+    // With PulseAudio and PipeWire libVLC offers Dolby and DTS sound undecoded first, whatever its settings say, and a TV
+    // or receiver may take it. Undecoded sound cannot be stretched, so at any speed but the normal one libVLC throws all of
+    // it away. Its decoders are picked by the "codec" variable, for pictures and subtitles too: it is set just while the
+    // sound track is opened again, which leaves the others alone. The sound then stays decoded until the track or item changes.
+
+    private static readonly TimeSpan UndecodedSoon = TimeSpan.FromMilliseconds(100), UndecodedLater = TimeSpan.FromSeconds(1);
+    private readonly DispatcherTimer _undecodedCheck = new() { Interval = UndecodedSoon };
+    private int _undecodedTicks;
+    // Only the transport thread uses these: checks left until "codec" is taken back (0 = not set), and checks in a row without the filter.
+    private int _ownDecoder, _undecodedSeen;
+
+    /// <summary>While the speed isn't the normal one: is the sound decoded? Often just after a change, then once a second.</summary>
+    private void WatchUndecodedSound()
     {
-        IntPtr list = vlc_list_children(_player.NativeReference);
+        if (!OperatingSystem.IsLinux() || _disposed || _pictureRate == 1) return;
+        _undecodedTicks = 30;
+        _undecodedCheck.Interval = UndecodedSoon;
+        _undecodedCheck.Start();
+    }
+
+    private void OnUndecodedCheck()
+    {
+        if (--_undecodedTicks == 0) _undecodedCheck.Interval = UndecodedLater;
+        bool normal = _pictureRate == 1;
+        // The last check, 3 seconds after the last change at the earliest, also takes "codec" back. Playing starts them again.
+        bool last = _undecodedTicks <= 0 && (normal || State != PlaybackState.Playing);
+        if (last) _undecodedCheck.Stop();
+        int generation = _generation;
+        bool heard = State == PlaybackState.Playing && Statistics is { DecodedAudio: > 0 };
+        Send(() =>
+        {
+            if (_ownDecoder > 0)
+            {
+                // libVLC opens the decoder a second time when the first sound arrives, so not right after the first.
+                _ownDecoder = last ? 0 : _ownDecoder - 1;
+                if (_ownDecoder == 0) SetVariable(_player.NativeReference, "codec", "", create: false);
+            }
+            // The filter that changes the speed is there whenever the sound is decoded, at normal speed as well.
+            else if (normal || !heard || generation != _generation || AudioFilterRuns()) _undecodedSeen = 0;
+            // Once could be the moment between two sound tracks.
+            else if (++_undecodedSeen > 1 && _player.AudioTrack is >= 0 and var track)
+            {
+                Diagnostics.Note("sound goes out undecoded and would be silent at this speed: decoding it here");
+                _undecodedSeen = 0;
+                _ownDecoder = 15;
+                SetVariable(_player.NativeReference, "codec", "ffmpeg,any", create: _playerVars.Add("codec"));
+                _player.SetAudioTrack(-1);
+                _player.SetAudioTrack(track);
+                Post(WatchUndecodedSound); // often again, so that "codec" is soon taken back
+            }
+        });
+    }
+
+    private bool AudioFilterRuns()
+    {
+        IntPtr aout = HoldAudioOutput();
+        if (aout == IntPtr.Zero) return false;
+        IntPtr filter = IntPtr.Zero;
+        try { filter = HoldChild(aout, "audio filter"); }
+        finally
+        {
+            if (filter != IntPtr.Zero) vlc_object_release(filter);
+            vlc_object_release(aout);
+        }
+        return filter != IntPtr.Zero;
+    }
+
+    /// <summary>The player's audio output object (held; release it), or zero. It is a child object of the player.</summary>
+    private IntPtr HoldAudioOutput() => HoldChild(_player.NativeReference, "audio output");
+
+    private static IntPtr HoldChild(IntPtr parent, string type)
+    {
+        IntPtr list = vlc_list_children(parent);
         if (list == IntPtr.Zero) return IntPtr.Zero;
         try
         {
@@ -1664,7 +1744,7 @@ public sealed partial class PlayerService : IDisposable
             for (int i = 0; i < count; i++)
             {
                 IntPtr child = Marshal.ReadIntPtr(children, i * 8);
-                if (child != IntPtr.Zero && Marshal.PtrToStringAnsi(Marshal.ReadIntPtr(child)) == "audio output")
+                if (child != IntPtr.Zero && Marshal.PtrToStringAnsi(Marshal.ReadIntPtr(child)) == type)
                     return vlc_object_hold(child);
             }
             return IntPtr.Zero;
@@ -1904,7 +1984,7 @@ public sealed partial class PlayerService : IDisposable
     public void Dispose()
     {
         _disposed = true;
-        foreach (var timer in new[] { _nativeStartup, _settle, _muteCheck, _decoderWatchEnd, _rateStep, _resumeWait, _stereoHold }) timer.Stop();
+        foreach (var timer in new[] { _nativeStartup, _settle, _muteCheck, _decoderWatchEnd, _rateStep, _resumeWait, _stereoHold, _undecodedCheck }) timer.Stop();
         StopDiscovery();
         var player = _player;
         var media = _media;
@@ -2104,7 +2184,8 @@ public sealed partial class PlayerService : IDisposable
     {
         _keepUpFrom = default;
         _behind = 0;
-        if (SystemFeatures.NativeVideo) _keepUp.Start();
+        (_gapTick, _gapFrom, _gapChecks) = (0, default, 0);
+        if (SystemFeatures.NativeVideo) { _keepUp.Start(); _gapWatch.Start(); }
         if (Load(path) is { } load && _lighter.TryGetValue(load, out int step) && !MediaOptions.Any(o => o.StartsWith(":avcodec-skiploopfilter=", StringComparison.Ordinal)))
             media.AddOption(":avcodec-skiploopfilter=" + (step == 1 ? 1 : 4));
     }
@@ -2140,6 +2221,57 @@ public sealed partial class PlayerService : IDisposable
         if (step >= 2) { _keepUp.Stop(); return; }
         _lighter[load] = step + 1;
         Diagnostics.Note(FormattableString.Invariant($"the processor is behind ({shown} of {due:0} pictures): lighter decoding, step {step + 1}"));
+        Reload();
+    }
+
+    // ---- after the whole app stood still ----
+    private readonly DispatcherTimer _gapWatch = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private long _gapTick;
+    private int _gapChecks;
+    private long _gapReopened = -60_000, _gapPause = 10_000;
+    private (long At, long Shown) _gapFrom;
+
+    /// <summary>
+    /// When the app stood still for a second or more (the computer slept, the process was suspended), libVLC's decoder
+    /// loses pictures in graphics memory for good if the converter takes them: 10-bit HEVC went on at 0 to 18 pictures a
+    /// second instead of 30 or 60, and a jump didn't help. Opening again at the same spot did, every time (2027-01-02).
+    /// Only looked at after such a gap: a film may well have long still passages with hardly any pictures.
+    /// </summary>
+    private void OnGapWatch()
+    {
+        if (State is PlaybackState.Idle or PlaybackState.Ended or PlaybackState.Error || _disposed) { _gapWatch.Stop(); return; }
+        long now = Environment.TickCount64, before = _gapTick;
+        _gapTick = now;
+        // Only the graphics card's pictures on the converter; libVLC's own output recovers by itself. Another route means
+        // opening again, which starts the timer.
+        if (NativeOutput && State == PlaybackState.Playing) { _gapWatch.Stop(); return; }
+        if (NativeOutput || _hardwareDecoder == null) { _gapChecks = 0; return; }
+        if (before != 0 && now - before > 1000) (_gapChecks, _gapFrom) = (5, default);
+        if (_gapChecks == 0) return;
+        // Two seconds of undisturbed playing at a time, five times, from a second after the gap, a jump or a pause: the pace
+        // can also sink bit by bit.
+        if (State != PlaybackState.Playing || _settling || Surface.External || now - LastSeekTick < 1000) { _gapFrom = default; return; }
+        if (_gapFrom.At == 0) { _gapFrom = (now + 1000, -1); return; }
+        if (now < _gapFrom.At) return;
+        if (_gapFrom.Shown < 0) { _gapFrom = (now, Surface.FramesShown); return; }
+        if (now - _gapFrom.At < 2000) return;
+        long shown = Surface.FramesShown - _gapFrom.Shown;
+        double rate = Current is { } path && FrameRates.GetValueOrDefault(path) is > 0 and var r ? r : 24;
+        double due = rate * Math.Min(1, _player.Rate) * (now - _gapFrom.At) / 1000;
+        if (shown >= due * .75)
+        {
+            _gapChecks--;
+            _gapFrom = (now, Surface.FramesShown);
+            return;
+        }
+        _gapChecks = 0;
+        // Opening can make a slow computer stand still for a second as well. That gap is not answered with another opening,
+        // and the pause doubles when one follows soon after the last all the same.
+        long since = now - _gapReopened;
+        if (since < _gapPause) return;
+        _gapPause = since < 3 * _gapPause ? 2 * _gapPause : 10_000;
+        _gapReopened = now;
+        Diagnostics.Note(FormattableString.Invariant($"after a standstill only {shown} of {due:0} pictures: opening again"));
         Reload();
     }
 

@@ -115,6 +115,7 @@ fun App(vm: AppViewModel) {
     val localNetwork = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.onLocalNetwork(it) }
     LaunchedEffect(vm.afterLocalNetwork) { if (vm.afterLocalNetwork != null) localNetwork.launch(Manifest.permission.ACCESS_LOCAL_NETWORK) }
     val openDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) Usage.count("open-files.cancelled")
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             vm.playExternal(uri, null)
@@ -127,8 +128,11 @@ fun App(vm: AppViewModel) {
         permissionLauncher.launch(mediaPermissions(tv))
     }
 
+    // Those who had the app before it had a welcome were told about telemetry instead.
+    val welcome = !vm.settings.welcomed && !vm.settings.telemetryShown
     LaunchedEffect(Unit) {
-        if (!hasMediaPermission(context)) {
+        // The welcome says what it is for before Android asks.
+        if (!welcome && !hasMediaPermission(context)) {
             permissionLauncher.launch(mediaPermissions(tv))
         }
     }
@@ -152,6 +156,15 @@ fun App(vm: AppViewModel) {
 
     val canGoBack = vm.stack.isNotEmpty() || vm.tab != Tab.Home || vm.videoFolder.isNotEmpty()
     BackHandler(enabled = !vm.playerOpen && canGoBack) { vm.back() }
+
+    // A first start that came with a file is for watching that file; the welcome comes after it.
+    if (welcome && !(vm.playerOpen && ps.hasMedia)) {
+        Box(Modifier.fillMaxSize()) {
+            WelcomeScreen(vm, onAllowAccess = allowAccess)
+            AppToast(vm, Modifier.align(Alignment.BottomCenter))
+        }
+        return
+    }
 
     val page = remember { FocusRequester() }
     val screen: @Composable (PaddingValues) -> Unit = { padding ->
@@ -210,7 +223,7 @@ fun App(vm: AppViewModel) {
         vm.addToPlaylist?.let { AddToPlaylistDialog(vm, it) }
         if (vm.showStreamDialog) StreamDialog(vm)
         vm.address?.let { AddressDialog(it) { vm.address = null } }
-        if (!vm.settings.telemetryShown && vm.hasPermission && !vm.playerOpen) TelemetryNotice(vm)
+        if ((!vm.settings.telemetryShown || (vm.settings.telemetry && !vm.settings.telemetryDeviceShown)) && vm.hasPermission && !vm.playerOpen) TelemetryNotice(vm)
         AppToast(vm, Modifier.align(Alignment.BottomCenter))
     }
 }
@@ -307,7 +320,7 @@ internal fun MoreRows(vm: AppViewModel, onOpenFile: (() -> Unit)?, close: () -> 
     MenuRow("Favorites", { close(); vm.navigate(Route.Favorites) }, R.drawable.vlc_menu_favorite)
     MenuRow("Refresh library", { close(); vm.refreshLibrary(); vm.toast("Library refreshed") }, R.drawable.vlc_menu_refresh)
     MenuRow("Settings", { close(); vm.navigate(Route.Settings) }, R.drawable.vlc_menu_settings)
-    MenuRow("Donate", { close(); links("donate") }, R.drawable.vlc_menu_link)
+    MenuRow("Leave a tip", { close(); links("donate") }, R.drawable.vlc_menu_link)
     MenuRow("About", { close(); vm.navigate(Route.About) }, R.drawable.vlc_menu_info)
 }
 

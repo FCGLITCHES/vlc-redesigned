@@ -123,8 +123,9 @@ public partial class MainWindow : Window
     public void OpenPaths(IEnumerable<string> paths)
     {
         var list = paths.ToList();
-        if (list.Count == 0) return;
-        _player.Open(list);
+        if (list.Count == 0 || _player.Open(list)) return;
+        Usage.Count("open.nothing");
+        ShowToast("ui-info", "Nothing to play here", list.Count == 1 ? $"There are no videos or music in “{Path.GetFileName(list[0].TrimEnd('/', '\\'))}”." : "There are no videos or music in these folders.");
     }
 
     /// <summary>Files handed over by a second launch (Explorer "Open"); queued instead when the setting asks for it.</summary>
@@ -148,14 +149,18 @@ public partial class MainWindow : Window
     {
         Usage.Count("open-files");
         var dlg = new OpenFileDialog { Multiselect = true, Filter = MediaFormats.OpenFileFilter, Title = "Open Files", ClientGuid = PickerMemory.Media };
-        if (dlg.ShowDialog(this) == true) OpenPaths(dlg.FileNames);
+        var chosen = dlg.ShowDialog(this);
+        if (chosen == true) OpenPaths(dlg.FileNames);
+        else if (chosen == false) Usage.Count("open-files.cancelled");
     }
 
     private void OpenFolder()
     {
         Usage.Count("open-folder");
         var dlg = new OpenFolderDialog { Title = "Open Folder", Multiselect = true, ClientGuid = PickerMemory.Media };
-        if (dlg.ShowDialog(this) == true) OpenPaths(dlg.FolderNames);
+        var chosen = dlg.ShowDialog(this);
+        if (chosen == true) OpenPaths(dlg.FolderNames);
+        else if (chosen == false) Usage.Count("open-folder.cancelled");
     }
 
     private void OpenNetworkStream()
@@ -441,7 +446,7 @@ public partial class MainWindow : Window
         menu.Items.Add(Item("Customize Player", "menu-paint", null, ShowCustomize));
         menu.Items.Add(Item("Settings", "menu-settings", "Ctrl + P", ShowSettings));
         menu.Items.Add(Item("About VLC", "menu-info", "Shift + F1", ShowAbout));
-        menu.Items.Add(Item("Donate", "menu-favorite", null, Links.Donate));
+        menu.Items.Add(Item("Leave a tip", "menu-favorite", null, Links.Donate));
         if (Updater.State == UpdateState.Ready) menu.Items.Insert(0, Item($"Restart to Update ({Updater.Latest})", "menu-refresh", null, RestartToUpdate));
         return menu;
     }

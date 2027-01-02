@@ -22,7 +22,8 @@ for name in "$@"; do
         "${FFMPEG:-ffmpeg}" -nostdin -loglevel error -f x11grab -framerate 240 -video_size 768x16 -grab_x 576 -grab_y 532 -window_id $((id)) -t 5 -i "$DISPLAY" \
           -filter_complex "scale=12:1:flags=area,format=gray,split[a][b]" -map "[a]" -fps_mode passthrough -f rawvideo -y "$out/looks.raw" \
           -map "[b]" -fps_mode passthrough -f mkvtimestamp_v2 -y "$out/looks.txt" 2>"$out/seen-$name.txt"
-        paste <(grep -v '#' "$out/looks.txt") <(od -An -v -tu1 -w12 "$out/looks.raw") | awk -v n="$name" 'NF == 13 {
+        # One number a line, joined by paste: the od of Ubuntu 26.04 (uutils 0.8) breaks a line of twelve at every 8192nd byte.
+        paste <(grep -v '#' "$out/looks.txt") <(od -An -v -tu1 -w1 "$out/looks.raw" | paste - - - - - - - - - - - -) | awk -v n="$name" 'NF == 13 {
           v = 0; for (k = 2; k <= 13; k++) v += ($k > 127) * 2 ^ (k - 2)
           if (all++ == 0) {low = high = last = v; since = $1; had[v]; count = 1}
           if ($1 - before > blind && all > 1) blind = $1 - before

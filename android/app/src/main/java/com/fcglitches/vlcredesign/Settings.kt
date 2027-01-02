@@ -62,12 +62,17 @@ class Settings private constructor(context: Context) {
     var songSort by pref("TitleAsc")
     var showFolders by pref(false)
 
+    /** The steps of the first start were gone through. */
+    var welcomed by pref(false)
+
     // About and privacy
     var autoUpdate by pref(true)
     /** Anonymous usage and errors: on until turned off, but nothing is sent before [telemetryShown]. */
     var telemetry by pref(true)
     /** The user has seen that telemetry is on and where to turn it off. */
     var telemetryShown by pref(false)
+    /** The user has also seen that it says what the device is, which it didn't in 0.5.0. Until then it leaves that out. */
+    var telemetryDeviceShown by pref(false)
 
     private fun <T> pref(default: T) = Pref(default)
 
@@ -88,7 +93,7 @@ class Settings private constructor(context: Context) {
     companion object {
         val SKIP_CHOICES = listOf(5, 10, 15, 30)
         /** Written by the app itself, so not a setting someone changed. */
-        private val SILENT = setOf("lastSpeed", "telemetry", "telemetryShown")
+        private val SILENT = setOf("lastSpeed", "welcomed", "telemetry", "telemetryShown", "telemetryDeviceShown")
 
         @Suppress("UNCHECKED_CAST")
         private fun <T> read(prefs: SharedPreferences, key: String, default: T): T = when (default) {

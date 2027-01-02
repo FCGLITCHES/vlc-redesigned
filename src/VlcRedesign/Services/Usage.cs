@@ -8,8 +8,8 @@ using System.Text.RegularExpressions;
 namespace VlcRedesign.Services;
 
 /// <summary>
-/// Telemetry: anonymous usage and errors, on until the user turns it off ("privacy.usage"). Counts which parts of the app are used and
-/// keeps the kind and place of errors. Names come from the code, never from the user's files, links or texts; an
+/// Telemetry: anonymous usage and errors, on until the user turns it off ("privacy.usage"). Counts which parts of the app are used,
+/// keeps the kind and place of errors, and says what kind of computer it runs on (<see cref="Device"/>). Names come from the code, never from the user's files, links or texts; an
 /// error's message is left out because it can hold a path. What is sent is listed on <see cref="PrivacyPage"/>.
 /// </summary>
 public static partial class Usage
@@ -29,6 +29,8 @@ public static partial class Usage
         public string Id { get; set; } = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
         public Dictionary<string, int> Events { get; set; } = new();
         public List<Problem> Errors { get; set; } = [];
+        /// <summary>The part used last, kept for when the app ends without a chance to say so.</summary>
+        public string? Last { get; set; }
     }
 
     private sealed class Problem
@@ -45,6 +47,12 @@ public static partial class Usage
     private static Report? _report; // null while telemetry is off, or the user hasn't been told yet
     private static Timer? _timer;
     private static bool _watching;
+    private static Dictionary<string, object>? _device;
+    private static bool _saving;
+    private static readonly Stopwatch Open = new();
+
+    /// <summary>The user has been told that it says what the computer is, which 1.2.0 didn't do. Until then that is left out.</summary>
+    public static bool TellDevice { get; set; }
 
     /// <summary>Follows the setting: starts counting, or stops and forgets everything not yet sent and the random number.</summary>
     public static void Follow(bool allowed)
@@ -58,10 +66,12 @@ public static partial class Usage
             if (!allowed)
             {
                 _report = null;
-                try { File.Delete(FilePath); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                try { File.Delete(FilePath); File.Delete(Marker(Environment.ProcessId)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 return;
             }
             _report = Load() ?? new Report();
+            Open.Start();
+            LookForBadEnds();
             _timer = new Timer(_ => _ = Send(), null, TimeSpan.FromSeconds(20), TimeSpan.FromMinutes(30));
         }
         if (_watching) return;
@@ -77,6 +87,56 @@ public static partial class Usage
         {
             if (_report == null || _report.Events.Count >= 200 || !Name().IsMatch(name)) return;
             _report.Events[name] = Math.Min(10000, _report.Events.GetValueOrDefault(name) + 1);
+            _report.Last = name;
+            SaveSoon();
+        }
+    }
+
+    // An app that ends in a driver doesn't get to save: what led to it has to be on the disk by then.
+    private static void SaveSoon()
+    {
+        if (_saving) return;
+        _saving = true;
+        Task.Delay(3000).ContinueWith(_ => { lock (Gate) { _saving = false; Save(); } }, TaskScheduler.Default);
+    }
+
+    // A file that is there while the app runs. One left behind by an app that is gone means it never closed properly, which is
+    // the only trace of a fault in a driver or in libVLC: those end the process before .NET hears of it.
+    private static string Marker(int process) => Path.Combine(AppSettings.Folder, $"running-{process}");
+
+    private static void LookForBadEnds()
+    {
+        try
+        {
+            Directory.CreateDirectory(AppSettings.Folder);
+            var last = _report!.Last;
+            var started = DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64);
+            foreach (var file in Directory.GetFiles(AppSettings.Folder, "running-*"))
+            {
+                if (!int.TryParse(Path.GetFileName(file).AsSpan(8), out int id) || id == Environment.ProcessId || Runs(id)) continue;
+                // Older than the computer's last start: it was switched off with the app open.
+                if (File.GetLastWriteTimeUtc(file) > started)
+                {
+                    Count("ended.badly");
+                    if (last != null) Count("last." + last);
+                    last = null;
+                }
+                File.Delete(file);
+            }
+            File.WriteAllText(Marker(Environment.ProcessId), "");
+            _report.Last = null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+
+        static bool Runs(int id)
+        {
+            try
+            {
+                using var p = Process.GetProcessById(id);
+                using var own = Process.GetCurrentProcess();
+                return p.ProcessName == own.ProcessName;
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return false; }
         }
     }
 
@@ -94,6 +154,7 @@ public static partial class Usage
             if (_report == null) return;
             if (_report.Errors.FirstOrDefault(p => p.Type == type && p.Fatal == fatal && p.At.SequenceEqual(at)) is { } known) { known.N = Math.Min(10000, known.N + 1); return; }
             if (_report.Errors.Count < 20) _report.Errors.Add(new Problem { Type = type, At = at, Fatal = fatal, N = 1 });
+            SaveSoon();
         }
     }
 
@@ -130,7 +191,15 @@ public static partial class Usage
     /// <summary>The last counts of a session, as the app closes. Gives up quickly; what wasn't sent goes with the next start.</summary>
     public static void Finish()
     {
-        lock (Gate) { if (_report == null) return; }
+        try { File.Delete(Marker(Environment.ProcessId)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        lock (Gate)
+        {
+            if (_report == null) return;
+            var last = _report.Last;
+            Count("session." + Open.Elapsed.TotalMinutes switch { < 1 => "under-1m", < 10 => "1-10m", < 60 => "10-60m", _ => "over-1h" });
+            if (last != null) Count("last." + last);
+            _report.Last = null;
+        }
         Save();
         try { Task.Run(Send).Wait(1500); } catch (AggregateException) { }
     }
@@ -142,14 +211,14 @@ public static partial class Usage
         {
             if (_report == null) return;
             sent = _report;
-            _report = new Report { Id = sent.Id };
+            _report = new Report { Id = sent.Id, Last = sent.Last };
         }
         bool ok = false;
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
             http.DefaultRequestHeaders.UserAgent.ParseAdd("VLC-Redesign/" + Updater.Current);
-            var body = JsonSerializer.Serialize(new { sent.Id, Platform, Version = Updater.Current.ToString(3), Os = OsName, sent.Events, sent.Errors }, Json);
+            var body = JsonSerializer.Serialize(new { sent.Id, Platform, Version = Updater.Current.ToString(3), Os = OsName, sent.Events, sent.Errors, Device = TellDevice ? _device ??= Describe() : null }, Json);
             using var answer = await http.PostAsync(Site + "/api/app", new StringContent(body, Encoding.UTF8, "application/json")).ConfigureAwait(false);
             // A report the server calls wrong would be wrong again next time.
             ok = answer.IsSuccessStatusCode || (int)answer.StatusCode is 400 or 413;
@@ -167,6 +236,12 @@ public static partial class Usage
             }
         }
         Save();
+    }
+
+    private static Dictionary<string, object> Describe()
+    {
+        try { return Device.Describe(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Diagnostics.Note("device not described: " + ex.Message); return []; }
     }
 
     private static readonly string OsName = ReadOsName();

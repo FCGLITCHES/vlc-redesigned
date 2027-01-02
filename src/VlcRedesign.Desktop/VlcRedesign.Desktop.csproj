@@ -11,7 +11,7 @@
     <AssemblyName>VlcRedesign</AssemblyName>
     <RootNamespace>VlcRedesign</RootNamespace>
     <Product>VLC Media Player</Product>
-    <Version>1.2.0</Version>
+    <Version>1.2.1</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Compiled when it is packed, not on every start of the player. -->
     <PublishReadyToRun>true</PublishReadyToRun>
@@ -54,8 +54,8 @@
     <Compile Remove="$(Shared)AreaPicker.cs;$(Shared)RecordingBar.cs;$(Shared)MainWindow.NativeVideo.cs;$(Shared)MainWindow.ScreenCapture.cs;$(Shared)MainWindow.Audit.cs;$(Shared)MainWindow.Frame.cs;$(Shared)MainWindow.Tray.cs;$(Shared)MainWindow.Test.Windows.cs" />
     <Compile Remove="$(Shared)Controls\SvgIcon.cs;$(Shared)Controls\Brushwork.cs;$(Shared)CaptureDialog.cs;$(Shared)LightDismiss.cs" />
     <Compile Remove="$(Shared)Services\D3D11Interop.cs;$(Shared)Services\HandleCensus.cs;$(Shared)Services\LoopbackAudio.cs;$(Shared)Services\MediaControls.cs" />
-    <Compile Remove="$(Shared)Services\ScreenCapture.cs;$(Shared)Services\ScreenRecorder.cs;$(Shared)Services\ShellThumbnails.cs;$(Shared)Services\TrayIcon.cs" />
-    <Compile Remove="$(Shared)Services\CaptureDevices.cs;$(Shared)Services\Warmup.cs;$(Shared)Services\Native.cs;$(Shared)Services\NaturalComparer.cs;$(Shared)Services\SystemFeatures.cs;$(Shared)Services\OtherAudio.cs;$(Shared)Services\FileProperties.cs;$(Shared)Services\Secrets.cs" />
+    <Compile Remove="$(Shared)Services\Device.cs;$(Shared)Services\ScreenCapture.cs;$(Shared)Services\ScreenRecorder.cs;$(Shared)Services\ShellThumbnails.cs;$(Shared)Services\TrayIcon.cs" />
+    <Compile Remove="$(Shared)Services\CaptureDevices.cs;$(Shared)Services\Warmup.cs;$(Shared)Services\Native.cs;$(Shared)Services\NaturalComparer.cs;$(Shared)Services\SystemFeatures.cs;$(Shared)Services\OtherAudio.cs;$(Shared)Services\DefaultPlayer.cs;$(Shared)Services\FileProperties.cs;$(Shared)Services\Secrets.cs" />
     <AvaloniaResource Include="$(Shared)Assets\**" Link="Assets\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 

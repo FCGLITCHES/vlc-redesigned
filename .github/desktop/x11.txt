@@ -1,0 +1,23 @@
+# X11: a film of 30 pictures a second is given. seen.sh records the window for four seconds after each shot.
+waitplaying 20000
+wait 2000
+shot film
+counts
+wait 6000
+counts
+fullscreen
+wait 2000
+shot fullscreen
+counts
+wait 6000
+counts
+fullscreen
+wait 800
+open film60.mp4
+waitplaying 15000
+wait 1500
+shot window60
+counts
+wait 6000
+counts
+quit

@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.fcglitches.vlcredesign.data.Feed
@@ -21,9 +23,11 @@ import com.fcglitches.vlcredesign.data.UserData
 import com.fcglitches.vlcredesign.library.MediaEntry
 import com.fcglitches.vlcredesign.library.MediaRepository
 import com.fcglitches.vlcredesign.library.toEntry
+import com.fcglitches.vlcredesign.playback.Fault
 import com.fcglitches.vlcredesign.playback.PlaybackService
 import com.fcglitches.vlcredesign.playback.PlayerState
 import com.fcglitches.vlcredesign.playback.ResumeStore
+import com.fcglitches.vlcredesign.playback.Streams
 import com.fcglitches.vlcredesign.ui.FocusMemory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -92,6 +96,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var showStreamDialog by mutableStateOf(false)
     /** An address to open on another device. */
     var address by mutableStateOf<String?>(null)
+    /** Counts the answers to Android's question about the default player. */
+    var defaultAnswered by mutableIntStateOf(0); private set
     var message by mutableStateOf<String?>(null); private set
     var messageKey by mutableIntStateOf(0); private set
 
@@ -106,6 +112,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         Usage.follow(app, settings)
         resumeStore.register(resumeListener)
+        player.elsewhere = ::lookAgain
         controllerFuture.addListener({
             val c = runCatching { controllerFuture.get() }.getOrNull() ?: return@addListener
             controller = c
@@ -146,6 +153,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setTelemetry(on: Boolean) {
         settings.telemetry = on
         settings.telemetryShown = true
+        settings.telemetryDeviceShown = true
         Usage.follow(getApplication(), settings)
     }
 
@@ -195,6 +203,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val remembered = (resumeEntries.map { it.id } + userData.history.map { it.ref.id }).filter { it !in byId }
             missing = withContext(Dispatchers.IO) { MediaRepository.missing(getApplication(), remembered) }
             libraryLoaded = true
+            if (videos.isEmpty() && songs.isEmpty()) Usage.count("library-empty")
         }
     }
 
@@ -202,6 +211,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Plays [queue] starting at [index], resuming that item where it was left off. */
     fun play(queue: List<MediaEntry>, index: Int = 0, shuffle: Boolean = false, open: Boolean = true) {
+        looked.clear()
+        begin(queue, index, shuffle, open)
+    }
+
+    private fun begin(queue: List<MediaEntry>, index: Int = 0, shuffle: Boolean = false, open: Boolean = true) {
         if (queue.isEmpty()) return
         val i = index.coerceIn(queue.indices)
         val first = queue[i]
@@ -260,6 +274,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun playExternal(uri: Uri, mime: String?) {
+        // Not something to play: Android's question about the default player was answered with this app.
+        DefaultPlayer.answer(getApplication(), uri)?.let { video ->
+            defaultAnswered++
+            if (DefaultPlayer.now(getApplication(), video) != Opener.Us) toast("That was for once. Tap Always to keep it.")
+            return
+        }
         viewModelScope.launch {
             val described = withContext(Dispatchers.IO) { MediaRepository.describe(getApplication(), uri, mime) }
             val known = byId[described.id] ?: described.also { external[it.id] = it }
@@ -276,6 +296,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val entry = MediaRepository.stream(clean, title, isVideo)
         external[entry.id] = entry
         play(listOf(entry))
+    }
+
+    /** Addresses already looked at since the user opened something, so that lists leading to each other come to an end. */
+    private val looked = HashSet<String>()
+
+    /** An address that isn't a stream itself is often a list of them (TV channels, radio), or a stream that doesn't say so. */
+    private fun lookAgain(code: Int, fault: Fault): Boolean {
+        val entry = player.mediaId?.let { external[it] ?: byId[it] } ?: return false
+        val web = entry.uri.scheme?.startsWith("http") == true
+        if (code !in NOT_A_STREAM || (web && !entry.isStream) || entry.uri.scheme !in LOOKED_INTO || !looked.add(entry.id)) return false
+        viewModelScope.launch {
+            val found = withContext(Dispatchers.IO) { if (web) Streams.look(entry.uri.toString()) else Streams.look(getApplication(), entry.uri) }
+            if (player.mediaId != entry.id) return@launch // something else was opened meanwhile
+            when (found) {
+                is Streams.Found.Channels -> {
+                    Usage.count("play.list")
+                    begin(found.list.map { (title, url) -> MediaRepository.stream(url, title, isVideo = null) })
+                    toast(if (found.all > found.list.size) "The first ${found.list.size} of ${found.all} channels are in the queue" else "${found.list.size} items are in the queue")
+                }
+                Streams.Found.Hls -> begin(listOf(entry.copy(mimeType = MimeTypes.APPLICATION_M3U8)))
+                Streams.Found.WebPage -> player.show(fault, "This address leads to a web page, not to a video or stream")
+                null -> player.show(fault)
+            }
+        }
+        return true
     }
 
     fun forgetResume(id: String) = resumeStore.clear(id)
@@ -340,3 +385,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         MediaController.releaseFuture(controllerFuture)
     }
 }
+
+/** Failures that say "this isn't a stream", so the address may be a list of them. */
+private val LOOKED_INTO = setOf("http", "https", "content", "file")
+
+private val NOT_A_STREAM = setOf(
+    PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED, PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
+    PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED, PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+)

@@ -55,7 +55,9 @@ data class MediaEntry(
     fun toMediaItem(): MediaItem = MediaItem.Builder()
         .setMediaId(id)
         .setUri(uri)
-        .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
+        .setMimeType(mimeType.takeIf { isStream && it.isNotEmpty() })
+        // The kind also travels beside the address: a controller can strip everything else about where an item comes from.
+        .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).apply { if (isStream && mimeType.isNotEmpty()) setExtras(android.os.Bundle().apply { putString(EXTRA_MIME, mimeType) }) }.build())
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle(title)
@@ -77,6 +79,7 @@ data class MediaEntry(
 }
 
 const val EXTRA_STREAM = "vlc.stream"
+const val EXTRA_MIME = "vlc.mime"
 
 fun MediaRef.toEntry(): MediaEntry = MediaEntry(
     uri = Uri.parse(id),

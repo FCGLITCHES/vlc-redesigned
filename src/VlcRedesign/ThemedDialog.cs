@@ -28,6 +28,7 @@ public class ThemedDialog : Window
     private readonly Border _cancel;
     private readonly TextBlock _saveText;
     private readonly TextBlock _cancelText;
+    private readonly ContentControl _footerMiddle = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private bool _canSave = true;
 
     protected ThemedDialog(Window owner, string title, double width, string save = "Save")
@@ -68,9 +69,10 @@ public class ThemedDialog : Window
         grid.Children.Add(_body);
 
         var footer = new Grid { Margin = new Thickness(20, 40, 20, 20) };
-        _cancel = Button("Cancel", Kit.Frozen("#1B1B1B"), Kit.Fg2, OnCancel, out _cancelText);
+        _cancel = Button("Cancel", Kit.Frozen("#1B1B1B"), Kit.Fg2, () => OnCancelButton(), out _cancelText);
         _cancel.HorizontalAlignment = HorizontalAlignment.Left;
         footer.Children.Add(_cancel);
+        footer.Children.Add(_footerMiddle);
         _save = Button(save, (Brush)Application.Current.FindResource("Brush.BG.AccentBright"), Kit.Accent, () =>
         {
             if (_canSave) OnSave();
@@ -122,6 +124,12 @@ public class ThemedDialog : Window
     protected virtual void OnSave() => DialogResult = true;
 
     protected virtual void OnCancel() => DialogResult = false;
+
+    /// <summary>The button on the left, which a dialog of several steps uses to go back. Closing the window is always <see cref="OnCancel"/>.</summary>
+    protected virtual void OnCancelButton() => OnCancel();
+
+    /// <summary>Something small between the two buttons.</summary>
+    protected UIElement FooterMiddle { set => _footerMiddle.Content = value; }
 
     /// <summary>Whether a click elsewhere in the app may cancel the dialog (not while it is busy with work).</summary>
     protected virtual bool CanLightDismiss => true;
@@ -409,14 +417,14 @@ public sealed class AboutDialog : ThemedDialog
         var give = Kit.Clickable(new StackPanel
         {
             Orientation = Orientation.Horizontal, Margin = new Thickness(12, 7, 16, 7), HorizontalAlignment = HorizontalAlignment.Left,
-            Children = { Kit.Icon("ui-favorite-active", 20), Kit.Text("  Donate", 14, Kit.Fg1, FontWeights.SemiBold) },
+            Children = { Kit.Icon("ui-favorite-active", 20), Kit.Text("  Leave a tip", 14, Kit.Fg1, FontWeights.SemiBold) },
         }, Links.Donate, 8);
         var giving = new StackPanel
         {
             Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 0),
             Children = { new Border { Background = Kit.Frozen("#232323"), CornerRadius = new CornerRadius(8), Child = give } },
         };
-        var whom = Kit.Text("Goes to the maker of this app, not to VideoLAN.", 12.5, Kit.Fg3);
+        var whom = Kit.Text("I make this app on my own. Even a small tip helps me maintain it.", 12.5, Kit.Fg3);
         whom.VerticalAlignment = VerticalAlignment.Center;
         whom.Margin = new Thickness(14, 0, 0, 0);
         giving.Children.Add(whom);
@@ -435,6 +443,8 @@ public sealed class AboutDialog : ThemedDialog
         credits.Inlines.Add(Link("Inter", "https://rsms.me/inter/"));
         credits.Inlines.Add(" typeface, SIL Open Font License. An unofficial project, not made or endorsed by VideoLAN. ");
         credits.Inlines.Add(Link("Website", Updater.Website + "?ref=app-" + Usage.Platform));
+        credits.Inlines.Add(" · ");
+        credits.Inlines.Add(Link("What's new", Updater.Website + "changelog?ref=app-" + Usage.Platform));
         credits.Inlines.Add(" · ");
         credits.Inlines.Add(Link("Source code", Updater.Project));
         credits.Inlines.Add(" · ");
@@ -475,15 +485,17 @@ public sealed class AboutDialog : ThemedDialog
     }
 }
 
-/// <summary>Shown once to those who had the app before it had telemetry: it is on, what it sends, and a way to turn it off right here.</summary>
+/// <summary>Shown once to those who had the app before it had telemetry, or before that said what the computer is: what it sends, and a way to turn it off right here.</summary>
 public sealed class UsageDialog : ThemedDialog
 {
-    private UsageDialog(Window owner) : base(owner, "Telemetry", 520, "OK")
+    private UsageDialog(Window owner, bool again) : base(owner, "Telemetry", 520, "OK")
     {
         CancelLabel = "Turn off";
         var s = new StackPanel();
-        s.Children.Add(Heading("Telemetry is on"));
-        var text = Note("The app now counts which parts of it are used and where errors happen, so I can see what to fix first. It's anonymous, and never includes the names of your files, what you watch, links or searches.", 12);
+        s.Children.Add(Heading(again ? "Telemetry now includes your hardware" : "Telemetry is on"));
+        var text = Note((again
+            ? "Many problems happen with only one kind of graphics card or driver, so from this version on the app also sends its model, and the processor, memory, screen and language."
+            : "The app now counts which parts of it are used, where errors happen and on what hardware, so I can see what to fix first.") + " It's anonymous, and never includes the names of your files, what you watch, links or searches.", 12);
         text.TextWrapping = TextWrapping.Wrap;
         text.LineHeight = 21;
         s.Children.Add(text);
@@ -497,5 +509,5 @@ public sealed class UsageDialog : ThemedDialog
     protected override bool CanLightDismiss => false;
 
     /// <summary>True when the user turned it off, or closed the window without an OK.</summary>
-    public static bool TurnedOff(Window owner) => new UsageDialog(owner).ShowDialog() != true;
+    public static bool TurnedOff(Window owner, bool again) => new UsageDialog(owner, again).ShowDialog() != true;
 }

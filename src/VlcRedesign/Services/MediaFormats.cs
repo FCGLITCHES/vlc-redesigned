@@ -21,6 +21,9 @@ public static class MediaFormats
 
     public static readonly string[] Playlists = [".m3u", ".m3u8", ".pls", ".xspf", ".cue"];
 
+    /// <summary>What most people have: shown one by one where the default player is chosen.</summary>
+    public static readonly string[] CommonVideo = [".mp4", ".mkv", ".avi", ".mov", ".webm", ".wmv"], CommonAudio = [".mp3", ".flac", ".m4a", ".ogg", ".wav", ".opus"];
+
     public static readonly string[] Subtitles = [".srt", ".ass", ".ssa", ".sub", ".vtt", ".idx", ".smi", ".txt"];
 
     private static readonly HashSet<string> MediaSet =

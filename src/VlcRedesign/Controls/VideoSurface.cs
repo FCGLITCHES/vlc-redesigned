@@ -975,10 +975,11 @@ public sealed partial class VideoSurface : DrawnElement
         ResolveMatrix(visibleW > 0 ? visibleW : srcW, visibleH > 0 ? visibleH : srcH);
         // Dolby Vision keeps its ten bits up to the conversion: its steps are far coarser than ordinary video's at eight.
         // Other ten-bit pictures are taken as they are too, where libVLC would need a resampling pass to make them eight.
+        // That goes for the graphics card's as well (DX10, DXA0): 4K60 came at 41 to 48 a second as NV12 and at 60 as P010.
         // VA-API's come in planes: libVLC 3.0.24 writes past its memory when it fetches them as P010, and crashes. A software
         // decoder's planes are taken as P010 all the same: as they are, libVLC would resample them to cut off the padding.
         bool planar = offered is "VAO0";
-        bool deep = ResolveDovi() || planar || offered is "I0AL" or "P010" or "CVPP";
+        bool deep = ResolveDovi() || planar || offered is "I0AL" or "P010" or "CVPP" or "DX10" or "DXA0";
         if (planar) "I0AL"u8.CopyTo(new Span<byte>(c, 4));
         else if (deep) "P010"u8.CopyTo(new Span<byte>(c, 4));
         else "NV12"u8.CopyTo(new Span<byte>(c, 4));
