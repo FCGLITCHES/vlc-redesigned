@@ -65,6 +65,7 @@ A 1080p film at 60 pictures a second shows all of them on an ordinary computer *
 | Is there a graphics card? | `src/VlcRedesign/Services/SystemFeatures.cs` |
 | Drawing on the processor (Windows) | `src/libvlc-cpudraw/cpudraw.c` |
 | Converting 10-bit and 4:2:2 video (Windows) | `src/libvlc-deepcolour` |
+| Brightness, contrast, saturation, hue and gamma on the graphics card (Windows) | `src/libvlc-cardadjust/cardadjust.c` |
 | Colour conversion for filters, Linux and Mac | `src/VlcRedesign/Controls/FrameConverter.cs` |
 | Drawing on Linux and Mac | `src/VlcRedesign.Desktop` |
 | The Android player | `android/app/src/main/java/com/fcglitches/vlcredesign/ui/PlayerScreen.kt` |

@@ -348,6 +348,7 @@ public sealed partial class PlayerService : IDisposable
         _player.Paused += (_, _) => Post(() => SetState(PlaybackState.Paused));
         // A new video output: re-attach (or drop) the native colour filter, which libVLC keeps per output.
         _player.Vout += (_, e) => { if (e.Count > 0) Post(() => ApplyNativeAdjust(true)); };
+        WatchCardAdjust();
         _player.Muted += (_, _) => Post(() => OnOutputMute(true));
         _player.Unmuted += (_, _) => Post(() => OnOutputMute(false));
         _player.Stopped += (_, _) => Post(() =>
@@ -1733,8 +1734,57 @@ public sealed partial class PlayerService : IDisposable
 
     private bool Adjusted => _adjust is not (0, 1, 1, 1, 1);
 
-    /// <summary>The colours are changed, and the graphics card has no filter for that we trust (see <see cref="PictureAdjust"/>).</summary>
-    private bool AdjustOffCard => Adjusted;
+    /// <summary>The colours are changed, and our filter for the graphics card (src/libvlc-cardadjust) can't do that here.</summary>
+    private bool AdjustOffCard => Adjusted && !(_d3d11 && !_cardAdjustFailed && PictureAdjust.CardPlugin);
+
+    private bool _d3d11;             // the decoder whose pictures our filter takes; DXVA2 is libVLC's Direct3D 9 side
+    private bool _cardAdjustFailed;  // until the app closes
+    private bool _cardAdjustWorks;
+    private readonly DispatcherTimer _cardAdjustCheck = new() { Interval = TimeSpan.FromMilliseconds(1500) };
+    private VarCallback? _cardAdjustSaid;
+
+    // Our filter says on this variable of the player whether it works (1) or can't (2). When it can't, it lets the pictures
+    // through as they are, so nothing wrong is seen, and the film opens again with the processor decoding.
+    private void WatchCardAdjust()
+    {
+        _cardAdjustCheck.Tick += (_, _) =>
+        {
+            _cardAdjustCheck.Stop();
+            if (!_cardAdjustWorks && OnCard && Adjusted && State is PlaybackState.Playing or PlaybackState.Paused) OnCardAdjust(0);
+        };
+        try
+        {
+            _cardAdjustSaid = (_, _, _, now, _) => { Post(() => OnCardAdjust((int)now)); return 0; };
+            foreach (var name in CardAdjustNames) _ = VarCreate(_player.NativeReference, name, 0x0050);   // VLC_VAR_FLOAT
+            _ = VarCreate(_player.NativeReference, "card-adjust", 0x0030);   // VLC_VAR_INTEGER
+            VarAddCallback(_player.NativeReference, "card-adjust", _cardAdjustSaid, IntPtr.Zero);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { _cardAdjustFailed = true; }
+    }
+
+    private static readonly string[] CardAdjustNames = ["card-hue", "card-brightness", "card-contrast", "card-saturation", "card-gamma"];
+
+    private void SetCardAdjust(string name, float value)
+    {
+        try { _ = VarSetChecked(_player.NativeReference, name, 0x0050, BitConverter.SingleToInt32Bits(value)); }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
+    }
+
+    private void OnCardAdjust(int state)
+    {
+        if (state == 1) { _cardAdjustWorks = true; return; }
+        if (_cardAdjustFailed) return;
+        _cardAdjustFailed = true;
+        Diagnostics.Note("the graphics card's filter for picture settings " + (state == 0 ? "was not used" : "can't work here"));
+        ApplyNativeAdjust();
+        RefreshRoute();
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int VarCallback(IntPtr obj, IntPtr name, long old, long now, IntPtr data);
+
+    [DllImport("libvlccore", EntryPoint = "var_AddCallback", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void VarAddCallback(IntPtr obj, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, VarCallback callback, IntPtr data);
 
     /// <summary>The graphics card decodes the current item, by libVLC's own word, so its pictures never leave the card.</summary>
     private bool OnCard => _hardwareActive && _hardwareDecoder != null;
@@ -1744,6 +1794,7 @@ public sealed partial class PlayerService : IDisposable
     private void DecodeForNative(Media media, string? chosen)
     {
         const string None = ":avcodec-hw=none";
+        _d3d11 = chosen is null or ":avcodec-hw=d3d11va";
         _offCard = AdjustOffCard && chosen != None;
         _hardwareActive = !_offCard && chosen != None;
         media.AddOption(_offCard ? None : chosen ?? ":avcodec-hw=" + SystemFeatures.HardwareDecoder);
@@ -1752,21 +1803,26 @@ public sealed partial class PlayerService : IDisposable
     }
 
     /// <summary>
-    /// The native route draws without the app's converter, so colour filters go to libVLC's "adjust" filter instead, live.
+    /// The native route draws without the app's converter, so colour filters go to the "adjust" filter instead, live: ours on
+    /// the graphics card, libVLC's own where the processor decodes.
     /// libVLC attaches it to the current video output only, so this runs again for each new output (the Vout event).
     /// </summary>
     private void ApplyNativeAdjust(bool newOutput = false)
     {
         var a = _adjust;
-        // On the card until the film has been opened again for the processor (see RefreshRoute).
-        bool want = NativeOutput && Adjusted && !OnCard;
+        // Not on a card that can't, until the film has been opened again for the processor (see RefreshRoute).
+        bool want = NativeOutput && Adjusted && !(OnCard && AdjustOffCard);
+        // Which filter libVLC takes depends on who decodes, which it only says later: ours has variables of its own.
+        float[] card = [a.Hue, a.Brightness, a.Contrast, a.Saturation, a.Gamma];
         if (want) (a.Hue, a.Brightness, a.Contrast, a.Gamma) = PictureAdjust.ForProcessor(a.Hue, a.Brightness, a.Contrast, a.Gamma, Current is { } path && VideoColor.Known(path) is { FullRange: true });
+        if (want && OnCard && !_cardAdjustWorks) _cardAdjustCheck.Start();
         if (!want && !_nativeAdjustOn) return;
         _nativeAdjustOn = want;
         Send(() =>
         {
             if (want)
             {
+                for (int i = 0; i < card.Length; i++) SetCardAdjust(CardAdjustNames[i], card[i]);
                 _player.SetAdjustFloat(VideoAdjustOption.Hue, a.Hue);
                 _player.SetAdjustFloat(VideoAdjustOption.Brightness, a.Brightness);
                 _player.SetAdjustFloat(VideoAdjustOption.Contrast, a.Contrast);

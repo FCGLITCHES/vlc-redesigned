@@ -96,5 +96,7 @@ return rgb"),
     <Content Include="$(MSBuildThisFileDirectory)..\libvlc-deepcolour\libdeepcolour_plugin.dll" Link="libvlc\win-x64\plugins\video_chroma\libdeepcolour_plugin.dll" CopyToOutputDirectory="PreserveNewest" />
     <!-- And our own video output for computers without a graphics card. -->
     <Content Include="$(MSBuildThisFileDirectory)..\libvlc-cpudraw\libcpudraw_plugin.dll" Link="libvlc\win-x64\plugins\video_output\libcpudraw_plugin.dll" CopyToOutputDirectory="PreserveNewest" />
+    <!-- And our own filter for the picture settings on the graphics card. -->
+    <Content Include="$(MSBuildThisFileDirectory)..\libvlc-cardadjust\libcardadjust_plugin.dll" Link="libvlc\win-x64\plugins\video_filter\libcardadjust_plugin.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

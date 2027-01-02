@@ -9,7 +9,7 @@ projects linked here.
 | Part | Used for | Licence |
 |---|---|---|
 | [VLC Redesign (Community)](https://www.figma.com/community/file/1691465999134370980) by [Juxtopposed](https://www.youtube.com/@juxtopposed) | The interface design and most icons, adapted to WPF and Compose; some icons were changed or added | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| [libVLC 3.0.24](https://code.videolan.org/videolan/vlc) ([NuGet](https://www.nuget.org/packages/VideoLAN.LibVLC.Windows/3.0.24)) | Playback on Windows. Changed: two wrong BT.2020 numbers, the HDR to SDR curve and the range of RGB video in `libdirect3d11_plugin.dll`, see `src/VlcRedesign/LibVlcColour.targets`. Added: our own plugins `libdeepcolour` and `libcpudraw`, sources in `src/libvlc-deepcolour` and `src/libvlc-cpudraw` | LGPL-2.1-or-later |
+| [libVLC 3.0.24](https://code.videolan.org/videolan/vlc) ([NuGet](https://www.nuget.org/packages/VideoLAN.LibVLC.Windows/3.0.24)) | Playback on Windows. Changed: two wrong BT.2020 numbers, the HDR to SDR curve and the range of RGB video in `libdirect3d11_plugin.dll`, see `src/VlcRedesign/LibVlcColour.targets`. Added: our own plugins `libdeepcolour`, `libcpudraw` and `libcardadjust`, sources in `src/libvlc-deepcolour`, `src/libvlc-cpudraw` and `src/libvlc-cardadjust` | LGPL-2.1-or-later |
 | [LibVLCSharp](https://code.videolan.org/videolan/LibVLCSharp) | libVLC from .NET | LGPL-2.1-or-later |
 | [FFmpeg 7.0](https://ffmpeg.org/) through [Sdcb.FFmpeg](https://github.com/sdcb/Sdcb.FFmpeg) | Reverse playback, previews, tags | GPL-3.0 (this build) |
 | [SharpVectors](https://github.com/ElinamLLC/SharpVectors) | Drawing the SVG icons | BSD-3-Clause |

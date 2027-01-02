@@ -4,10 +4,20 @@
 /// The picture settings on the GPU route, where libVLC draws and its "adjust" filter changes the colours. Two filters have that
 /// name. The one for pictures on the graphics card (d3d11_filters) leaves the work to the driver: on a Radeon every 10-bit film
 /// turned solid green, 8-bit ones got other colours than the converter gives, hue turned the other way, and gamma does nothing
-/// on any card (2027-01-02). So it is never used. The one for the processor is right, but reads the numbers in its own way.
+/// on any card (2027-01-02). Ours (src/libvlc-cardadjust) comes before it. The one for the processor is right, but reads the
+/// numbers in its own way.
 /// </summary>
 internal static class PictureAdjust
 {
+    /// <summary>
+    /// Our filter for the graphics card is there and loads. Without it libVLC would take the driver's, so the processor decodes then.
+    /// VLC_REDESIGN_ADJUST=processor goes without it in tests; =fail makes the filter say it can't work.
+    /// </summary>
+    public static bool CardPlugin => Plugin.Value;
+    private static readonly Lazy<bool> Plugin = new(() => Environment.Is64BitProcess
+        && Environment.GetEnvironmentVariable("VLC_REDESIGN_ADJUST") != "processor"
+        && System.Runtime.InteropServices.NativeLibrary.TryLoad(System.IO.Path.Combine(AppContext.BaseDirectory, "libvlc", "win-x64", "plugins", "video_filter", "libcardadjust_plugin.dll"), out _));
+
     /// <summary>
     /// What the processor's filter must be told to give the colours of <see cref="Controls.ColorTransform"/>. It stretches the coded
     /// values from 0 to 255 and ends with gamma, where ours start at the video's black (16) and end at its white (235), and it
