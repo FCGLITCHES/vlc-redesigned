@@ -2149,7 +2149,7 @@ public sealed partial class PlayerService : IDisposable
     private readonly DispatcherTimer _gapWatch = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private long _gapTick;
     private int _gapChecks;
-    private long _gapReopened = -60_000;
+    private long _gapReopened = -60_000, _gapPause = 10_000;
     private (long At, long Shown) _gapFrom;
 
     /// <summary>
@@ -2186,8 +2186,11 @@ public sealed partial class PlayerService : IDisposable
             return;
         }
         _gapChecks = 0;
-        // Opening can make a slow computer stand still for a second as well: not again and again.
-        if (now - _gapReopened < 60_000) return;
+        // Opening can make a slow computer stand still for a second as well. That gap is not answered with another opening,
+        // and the pause doubles when one follows soon after the last all the same.
+        long since = now - _gapReopened;
+        if (since < _gapPause) return;
+        _gapPause = since < 3 * _gapPause ? 2 * _gapPause : 10_000;
         _gapReopened = now;
         Diagnostics.Note(FormattableString.Invariant($"after a standstill only {shown} of {due:0} pictures: opening again"));
         Reload();
