@@ -16,7 +16,17 @@ namespace Microsoft.Win32
         protected async Task<IStorageFolder?> Start(IStorageProvider p)
         {
             var dir = InitialDirectory.Length > 0 ? InitialDirectory : ClientGuid is { } g && Last.TryGetValue(g, out var l) ? l : DefaultDirectory;
-            return dir.Length > 0 && Directory.Exists(dir) ? await p.TryGetFolderFromPathAsync(dir) : null;
+            if (dir.Length == 0 || !Directory.Exists(dir)) dir = OperatingSystem.IsLinux() ? FirstPlace() : "";
+            return dir.Length > 0 ? await p.TryGetFolderFromPathAsync(dir) : null;
+        }
+
+        /// <summary>Left to itself GTK starts at "Recent", which is often empty and, for a folder, leaves nothing to choose: the videos, or home when there are none.</summary>
+        private static string FirstPlace()
+        {
+            var videos = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+            try { if (videos.Length > 0 && Directory.EnumerateFileSystemEntries(videos).Any()) return videos; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         }
 
         protected void Keep(string? path)

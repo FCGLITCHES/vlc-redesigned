@@ -5,6 +5,7 @@
 - **10-bit films with an effect take half the work on Windows.** Turned, sharpened or reversed, 4K at 60 pictures a second came at 41 to 48 and now stays at 60.
 - **Films go on after the app stood still.** With an effect on, a 10-bit film could stay frozen or slow after the whole app had been suspended.
 - **A file window that doesn't open says why.** On a Linux desktop without a file picker for apps, Open File looked like a button that does nothing. Files on a server opened in the file manager now play too.
+- **Linux: Open File and Open Folder start in your Videos**, or at home when there are none. They started at "Recent", which is often empty, so there was nothing to choose.
 - **A folder with nothing to play in it says so** instead of doing nothing.
 - **Android: TV and radio lists open.** An .m3u or .pls link with many channels failed as "manifest malformed"; now its channels go in the queue. Streams without a file ending are recognised as well.
 - **Android: more streams play.** Links with a name and password in them, and those that lead from http to https, were refused.
