@@ -1,5 +1,10 @@
 # Changelog
 
+## Next version
+
+- **10-bit films with an effect take half the work on Windows.** Turned, sharpened or reversed, 4K at 60 pictures a second came at 41 to 48 and now stays at 60.
+- **Films go on after the app stood still.** With an effect on, a 10-bit film could stay frozen or slow after the whole app had been suspended.
+
 ## 1.2.0 (Windows, Mac and Linux)
 
 **Fixed on Mac and Linux**
