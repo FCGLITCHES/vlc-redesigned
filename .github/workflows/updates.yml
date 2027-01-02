@@ -2,7 +2,7 @@ name: Updates
 # Installs this version, offers it a made-up 9.9.9 from a local server, and checks that 9.9.9 is what runs afterwards.
 on:
   pull_request:
-    paths: ['src/VlcRedesign/Services/Updater.cs', 'src/VlcRedesign/Services/Usage.cs', 'src/VlcRedesign/Program.cs', 'src/VlcRedesign/App.xaml.cs', 'src/VlcRedesign.Desktop/App.axaml.cs', 'installer/**', '.github/workflows/updates.yml', '.github/desktop/update*']
+    paths: ['src/VlcRedesign/Services/Updater.cs', 'src/VlcRedesign/Services/Usage.cs', 'src/VlcRedesign/Program.cs', 'src/VlcRedesign/App.xaml.cs', 'src/VlcRedesign.Desktop/App.axaml.cs', 'installer/**', '.github/workflows/updates.yml', '.github/desktop/update*', '.github/desktop/from-public.sh']
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: "updates-${{ github.ref }}", cancel-in-progress: true }
@@ -29,7 +29,14 @@ jobs:
             New-Item -ItemType Directory "pk\$v" -Force | Out-Null
             Move-Item "out\vlc-redesigned-$v-*" "pk\$v"
           }
+      - name: Over the public version, with the settings people have
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release download v1.1.1 -R "$GITHUB_REPOSITORY" -p '*win64-setup.exe' -D pk/public
+          bash .github/desktop/from-public.sh pk/public/*-setup.exe pk/1.2.0/vlc-redesigned-1.2.0-win64-setup.exe 1.2.0 out/public
       - name: Installed with the setup
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           ./pk/1.2.0/vlc-redesigned-1.2.0-win64-setup.exe //VERYSILENT //SUPPRESSMSGBOXES //NORESTART
@@ -43,7 +50,7 @@ jobs:
           [ "$(cat "portable copy/my notes.txt")" = mine ]; [ ! -e "portable copy/.update" ]
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: updates-windows, path: "out/setup\nout/zip\n!out/**/updates" }
+        with: { name: updates-windows, path: "out/setup\nout/zip\nout/public\n!out/**/updates" }
 
   # The engine the AppImage brings along, collected on an older system than the ones it is for.
   libvlc:
