@@ -908,8 +908,9 @@ public sealed partial class VideoSurface : DrawnElement
         (_formatWidth, _formatHeight) = PictureIn(ref width, ref height);
         byte* c = (byte*)chroma;
         string offered = new(new[] { (char)c[0], (char)c[1], (char)c[2], (char)c[3] });
-        // Hardware decoders offer an opaque surface (DX11, DX10, DXA9, DXA0); anything else was decoded in software.
-        bool softwareFrames = !(c[0] == (byte)'D' && c[1] == (byte)'X');
+        // Hardware decoders offer an opaque surface (DX11, DX10, DXA9, DXA0; VAOP, VAO0, VDV0 on Linux); anything else was
+        // decoded in software.
+        bool softwareFrames = offered[..2] is not ("DX" or "VA" or "VD");
 
         // A software decoder reports its padded frame (1920x1090 for 1080p H.264) and libVLC then stretches the picture
         // to fill it: a bicubic pass over every frame, a whole core at 2160p60 (2026-12-07), and a second resampling
