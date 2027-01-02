@@ -377,15 +377,17 @@ public sealed partial class VideoSurface
         }
 
         /// <summary>
-        /// How many seconds a picture drawn now comes too early: the last one is to be visible for three quarters of a tick. It gets to
-        /// the screen a few milliseconds after it was handed over, now sooner, now later. With many waiting the computer is busy and
-        /// catching up goes first: then half a tick from start to start will do.
+        /// How many seconds a picture drawn now comes too early. The last one is to be visible for nearly a whole tick when nothing
+        /// else waits, and for three quarters of one with three in line, which catches up: two pictures within one refresh of the
+        /// screen are one picture lost. It gets there a few milliseconds after it was handed over, now sooner, now later. With many
+        /// waiting the computer is busy and catching up goes first: then half a tick from start to start will do.
         /// </summary>
         public static double Early(long taken, int line)
         {
             if (_rate == null || _usual <= 0) return 0;
             if (line >= Many) return 0.5 / _usual - Stopwatch.GetElapsedTime(taken).TotalSeconds;
-            return 0.75 / _usual - (_ended > taken ? Stopwatch.GetElapsedTime(_ended).TotalSeconds + _takes : Stopwatch.GetElapsedTime(taken).TotalSeconds);
+            double visible = line <= 1 ? 0.95 : line == 2 ? 0.85 : 0.75;
+            return visible / _usual - (_ended > taken ? Stopwatch.GetElapsedTime(_ended).TotalSeconds + _takes : Stopwatch.GetElapsedTime(taken).TotalSeconds);
         }
 
         public static void Rest()
