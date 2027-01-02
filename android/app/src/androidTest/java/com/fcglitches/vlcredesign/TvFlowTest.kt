@@ -404,7 +404,7 @@ class TvFlowTest {
         s.shell("am start -W -n $APP/.MainActivity")
         s.pause(2000)
         // The last answer is "Don't allow" the first time Android asks and "don't ask again" the second.
-        repeat(2) {
+        repeat(3) {
             for (i in 0..3) if (!s.inFront()) { s.press(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER); s.pause(1000) }
             s.go("Allow")
             s.press(KEYCODE_DPAD_CENTER)
