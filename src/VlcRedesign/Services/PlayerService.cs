@@ -272,6 +272,7 @@ public sealed partial class PlayerService : IDisposable
         _keepUp.Tick += (_, _) => OnKeepUp();
         _gapWatch.Tick += (_, _) => OnGapWatch();
         _stereoHold.Tick += (_, _) => OnStereoHoldTick();
+        _undecodedCheck.Tick += (_, _) => OnUndecodedCheck();
         _muteCheck.Tick += (_, _) => OnMuteCheck();
         _settle.Tick += (_, _) => OnSettleTick();
         _resumeWait.Tick += (_, _) => OnResumeWait();
@@ -332,6 +333,7 @@ public sealed partial class PlayerService : IDisposable
                 _muteCheck.Start();
             }
             HoldStereoMode();
+            WatchUndecodedSound();
             if (_pendingSpu != int.MinValue)
             {
                 int spu = _pendingSpu;
@@ -394,7 +396,11 @@ public sealed partial class PlayerService : IDisposable
                     Reload(id);
                     return;
                 }
-                if (type == TrackType.Audio) HoldStereoMode();
+                if (type == TrackType.Audio)
+                {
+                    HoldStereoMode();
+                    WatchUndecodedSound();
+                }
                 UpdatePixelAspect();
                 TracksChanged?.Invoke(this, EventArgs.Empty);
             });
@@ -645,6 +651,7 @@ public sealed partial class PlayerService : IDisposable
         if (next != target && _rateStep.IsEnabled) return;
         _player.SetRate(next);
         _pictureRate = next;
+        WatchUndecodedSound();
         _rateStep.Stop();
         if (next == target) _rateTarget = null;
         else _rateStep.Start();
@@ -1653,10 +1660,80 @@ public sealed partial class PlayerService : IDisposable
         finally { vlc_object_release(aout); }
     }
 
-    /// <summary>The player's audio output object (held; release it), or zero. It is a child object of the player.</summary>
-    private IntPtr HoldAudioOutput()
+    // ---- Undecoded sound (Linux) ----------------------------------------------------------------------------------
+    // With PulseAudio and PipeWire libVLC offers Dolby and DTS sound undecoded first, whatever its settings say, and a TV
+    // or receiver may take it. Undecoded sound cannot be stretched, so at any speed but the normal one libVLC throws all of
+    // it away. Its decoders are picked by the "codec" variable, for pictures and subtitles too: it is set just while the
+    // sound track is opened again, which leaves the others alone. The sound then stays decoded until the track or item changes.
+
+    private static readonly TimeSpan UndecodedSoon = TimeSpan.FromMilliseconds(100), UndecodedLater = TimeSpan.FromSeconds(1);
+    private readonly DispatcherTimer _undecodedCheck = new() { Interval = UndecodedSoon };
+    private int _undecodedTicks;
+    // Only the transport thread uses these: checks left until "codec" is taken back (0 = not set), and checks in a row without the filter.
+    private int _ownDecoder, _undecodedSeen;
+
+    /// <summary>While the speed isn't the normal one: is the sound decoded? Often just after a change, then once a second.</summary>
+    private void WatchUndecodedSound()
     {
-        IntPtr list = vlc_list_children(_player.NativeReference);
+        if (!OperatingSystem.IsLinux() || _disposed || _pictureRate == 1) return;
+        _undecodedTicks = 30;
+        _undecodedCheck.Interval = UndecodedSoon;
+        _undecodedCheck.Start();
+    }
+
+    private void OnUndecodedCheck()
+    {
+        if (--_undecodedTicks == 0) _undecodedCheck.Interval = UndecodedLater;
+        bool normal = _pictureRate == 1;
+        // The last check, 3 seconds after the last change at the earliest, also takes "codec" back. Playing starts them again.
+        bool last = _undecodedTicks <= 0 && (normal || State != PlaybackState.Playing);
+        if (last) _undecodedCheck.Stop();
+        int generation = _generation;
+        bool heard = State == PlaybackState.Playing && Statistics is { DecodedAudio: > 0 };
+        Send(() =>
+        {
+            if (_ownDecoder > 0)
+            {
+                // libVLC opens the decoder a second time when the first sound arrives, so not right after the first.
+                _ownDecoder = last ? 0 : _ownDecoder - 1;
+                if (_ownDecoder == 0) SetVariable(_player.NativeReference, "codec", "", create: false);
+            }
+            // The filter that changes the speed is there whenever the sound is decoded, at normal speed as well.
+            else if (normal || !heard || generation != _generation || AudioFilterRuns()) _undecodedSeen = 0;
+            // Once could be the moment between two sound tracks.
+            else if (++_undecodedSeen > 1 && _player.AudioTrack is >= 0 and var track)
+            {
+                Diagnostics.Note("sound goes out undecoded and would be silent at this speed: decoding it here");
+                _undecodedSeen = 0;
+                _ownDecoder = 15;
+                SetVariable(_player.NativeReference, "codec", "ffmpeg,any", create: _playerVars.Add("codec"));
+                _player.SetAudioTrack(-1);
+                _player.SetAudioTrack(track);
+                Post(WatchUndecodedSound); // often again, so that "codec" is soon taken back
+            }
+        });
+    }
+
+    private bool AudioFilterRuns()
+    {
+        IntPtr aout = HoldAudioOutput();
+        if (aout == IntPtr.Zero) return false;
+        IntPtr filter = IntPtr.Zero;
+        try { filter = HoldChild(aout, "audio filter"); }
+        finally
+        {
+            if (filter != IntPtr.Zero) vlc_object_release(filter);
+            vlc_object_release(aout);
+        }
+        return filter != IntPtr.Zero;
+    }
+
+    /// <summary>The player's audio output object (held; release it), or zero. It is a child object of the player.</summary>
+    private IntPtr HoldAudioOutput() => HoldChild(_player.NativeReference, "audio output");
+
+    private static IntPtr HoldChild(IntPtr parent, string type)
+    {
+        IntPtr list = vlc_list_children(parent);
         if (list == IntPtr.Zero) return IntPtr.Zero;
         try
         {
@@ -1667,7 +1744,7 @@ public sealed partial class PlayerService : IDisposable
             for (int i = 0; i < count; i++)
             {
                 IntPtr child = Marshal.ReadIntPtr(children, i * 8);
-                if (child != IntPtr.Zero && Marshal.PtrToStringAnsi(Marshal.ReadIntPtr(child)) == "audio output")
+                if (child != IntPtr.Zero && Marshal.PtrToStringAnsi(Marshal.ReadIntPtr(child)) == type)
                     return vlc_object_hold(child);
             }
             return IntPtr.Zero;
@@ -1907,7 +1984,7 @@ public sealed partial class PlayerService : IDisposable
     public void Dispose()
     {
         _disposed = true;
-        foreach (var timer in new[] { _nativeStartup, _settle, _muteCheck, _decoderWatchEnd, _rateStep, _resumeWait, _stereoHold }) timer.Stop();
+        foreach (var timer in new[] { _nativeStartup, _settle, _muteCheck, _decoderWatchEnd, _rateStep, _resumeWait, _stereoHold, _undecodedCheck }) timer.Stop();
         StopDiscovery();
         var player = _player;
         var media = _media;
