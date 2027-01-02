@@ -396,6 +396,7 @@ class TvFlowTest {
         s.go("Allow")
         s.press(KEYCODE_DPAD_CENTER)
         s.allowMedia()
+        s.welcome()
         s.need(home, 10_000)
         s.assertFocusVisible("once the library is there")
 

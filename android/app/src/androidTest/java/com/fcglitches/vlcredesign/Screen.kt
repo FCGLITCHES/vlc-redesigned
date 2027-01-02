@@ -85,7 +85,8 @@ class Screen {
 
     fun open() {
         shell("am start -W -n $APP/.MainActivity")
-        need(By.pkg(APP))
+        // The first start on a slow machine takes its time. When something else is in front, the picture shows what.
+        if (find(By.pkg(APP), 30_000) == null) { shot("not-open"); fail("The app is not in front: " + shell("dumpsys window").lines().filter { "mCurrentFocus" in it || "mFocusedApp" in it }) }
         if (find(By.text(java.util.regex.Pattern.compile("Welcome to VLC.*|Recently added|Continue watching")), 4_000)?.text?.startsWith("Welcome") == true) welcome()
         allowMedia()
     }
@@ -93,8 +94,7 @@ class Screen {
     /** The steps of a first start, answered like someone in a hurry. Telemetry stays off. */
     fun welcome() {
         val ok = { label: String -> if (isTv) { go(label, KeyEvent.KEYCODE_DPAD_DOWN); press(KeyEvent.KEYCODE_DPAD_CENTER) } else tap(By.text(label)) }
-        shot("welcome-access")
-        if (find(By.text("Allow access"), 1_000) != null) { ok("Allow access"); allowMedia() }
+        if (find(By.text("Allow access"), 1_000) != null) { shot("welcome-access"); if (isTv) waitFor("the focus on Allow access") { focus()?.label == "Allow access" }; ok("Allow access"); allowMedia() }
         pause(1500)
         shot("welcome-library")
         ok("Next")

@@ -103,11 +103,13 @@ internal fun WelcomeScreen(vm: AppViewModel, onAllowAccess: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val next: () -> Unit = { if (at < steps.lastIndex) at++ else { s.welcomed = true; vm.setTelemetry(telemetry) } }
                 if (at > 0) VlcButton("Back", { at-- }, Modifier.height(48.dp), primary = false)
-                if (ask) VlcButton("Not now", next, Modifier.height(48.dp), primary = false)
+                if (ask && !tv) VlcButton("Not now", next, Modifier.height(48.dp), primary = false)
                 VlcButton(
                     if (ask) "Allow access" else if (at == steps.lastIndex) "Start watching" else "Next", if (ask) onAllowAccess else next,
                     (if (tv) Modifier else Modifier.weight(1f)).height(48.dp), first = true,
                 )
+                // When the app opens, a television puts the focus on the first button there is, so that has to be the main one.
+                if (ask && tv) VlcButton("Not now", next, Modifier.height(48.dp), primary = false)
             }
         }
     }
