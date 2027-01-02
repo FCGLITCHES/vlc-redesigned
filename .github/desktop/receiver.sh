@@ -32,6 +32,7 @@ wait 2500
 mark dts-opened-at-1.5x
 wait 2000
 mark change
+wait 800
 rate 1
 open $work/eac3.mkv
 waitplaying 20000
@@ -53,19 +54,26 @@ pactl list sinks | grep -q ac3-iec61937 || { echo "the test output doesn't take 
 # What the output is given (undecoded or not) and how loud it is, at each mark of the script.
 python3 - "$2/trace.log" "$work/stop" > "$work/heard.txt" <<'P' &
 import array, math, os, re, statistics, subprocess, sys, threading, time
-level, seen = [], {}
-def listen():
-    p = subprocess.Popen(["parec", "-d", "tv.monitor", "--format=s16le", "--rate=48000", "--channels=2", "--latency-msec=50"], stdout=subprocess.PIPE)
+level, seen, parec = [], {}, None
+def listen(p):
     while d := p.stdout.read(19200):
         s = array.array("h", d); level.append((time.time(), math.sqrt(sum(x * x for x in s) / len(s)) / 32768))
-threading.Thread(target=listen, daemon=True).start()
+# Only decoded sound is listened to: a listener holds the output at its rate, and E-AC3 undecoded needs four times that.
+def ears(on):
+    global parec
+    if on and not parec:
+        parec = subprocess.Popen(["parec", "-d", "tv.monitor", "--format=s16le", "--rate=48000", "--channels=2", "--latency-msec=50"], stdout=subprocess.PIPE)
+        threading.Thread(target=listen, args=(parec,), daemon=True).start()
+    elif parec and not on: parec.kill(); parec.wait(); parec = None
 while not os.path.exists(sys.argv[2]):
     time.sleep(0.2)
     try: mark = re.findall(r"\bmark (\S+)", open(sys.argv[1], errors="replace").read())[-1]
     except (OSError, IndexError): continue
     form = re.findall(r"Format: ([\w-]+)", subprocess.run(["pactl", "list", "sink-inputs"], capture_output=True, text=True).stdout)
+    ears(mark != "change" and form[:1] == ["pcm"])
     loud = [l for t, l in level[-20:] if t > time.time() - 0.25]
     if mark != "change": seen.setdefault(mark, []).append((form[0] if form else "nothing", max(loud, default=0)))
+ears(False)
 for mark, all in seen.items():
     print(mark, statistics.mode(f for f, _ in all), f"{statistics.median(l for _, l in all):.3f}", flush=True)
 P
