@@ -12,6 +12,6 @@ Bug reports and pull requests are welcome. For a larger change, open an issue fi
 - Icons are 24 × 24 SVGs in `src/VlcRedesign/Assets/Icons`. Selected ones end in `-active`.
 - Anything that goes online must be off until the person asks for it.
 - To run the app without touching your own settings, set `VLC_REDESIGN_SETTINGS_DIR` to an empty folder.
-- For playback changes, say which file, screen and graphics card you tested with.
+- For playback changes, say which file, screen and graphics card you tested with. [docs/OPTIMISING.md](docs/OPTIMISING.md) says how to measure and what is next.
 
 By contributing you agree that your work is published under this project's licence (LGPL-2.1-or-later).
