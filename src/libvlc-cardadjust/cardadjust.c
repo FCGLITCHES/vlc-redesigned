@@ -14,6 +14,7 @@
  *
  * Build: see build.ps1. LGPL-2.1-or-later, like the rest of the project and libVLC. The structures below are libVLC 3.0's
  * (modules/video_chroma/d3d11_fmt.h, modules/codec/avcodec/va_surface.h); its plugins share them without a public header. */
+#define MODULE_STRING "cardadjust" /* here, because Windows PowerShell drops the quotes from an argument */
 #include <winsock2.h>
 int poll(struct pollfd *, unsigned, int); /* named by an inline function in vlc_threads.h, never called */
 
@@ -55,6 +56,9 @@ struct filter_sys_t
     vlc_object_t *app; /* the player, if the app made its variables there; it outlives its outputs */
 
     bool ready;
+    int missed;      /* output pictures that were not to be had, in a row */
+    int later;       /* test runs: pictures until it stops working; 0: never */
+    bool no_picture; /* and then for want of output pictures, not of the card */
     HANDLE mutex; /* libVLC's, around everything done with the context; NULL when there is none */
     ID3D11Device *device;
     ID3D11DeviceContext *context;
@@ -162,8 +166,13 @@ static bool Shaders(filter_t *filter, pD3DCompile compile)
 static bool Prepare(filter_t *filter)
 {
     filter_sys_t *sys = filter->p_sys;
-    char test[8];
-    if (GetEnvironmentVariableA("VLC_REDESIGN_ADJUST", test, sizeof(test)) && !strcmp(test, "fail")) return false; /* test runs */
+    char test[12];
+    if (GetEnvironmentVariableA("VLC_REDESIGN_ADJUST", test, sizeof(test)) - 1 < sizeof(test) - 1) /* test runs */
+    {
+        if (!strcmp(test, "fail")) return false;
+        sys->no_picture = !strcmp(test, "nopicture");
+        if (sys->no_picture || !strcmp(test, "later")) sys->later = 100;
+    }
     /* A picture of the output tells which device, which size and which format. */
     picture_t *peek = filter_NewPicture(filter);
     if (peek == NULL) { msg_Warn(filter, "card-adjust: no output picture"); return false; }
@@ -359,21 +368,30 @@ static picture_t *Filter(filter_t *filter, picture_t *pic)
 
     const picture_sys_t *in = pic->context ? &((struct va_pic_context *)pic->context)->picsys : pic->p_sys;
     if (in == NULL || in->resource[0] == NULL) return pic;
-    picture_t *out = filter_NewPicture(filter);
+    bool stop = sys->later > 0 && --sys->later == 0;
+    if (stop) sys->later = 1; /* and it stays that way */
+    picture_t *out = stop && sys->no_picture ? NULL : filter_NewPicture(filter);
     if (out == NULL || out->p_sys == NULL)
     {
-        /* as in libVLC's filters */
         if (out) picture_Release(out);
+        /* One can be late, and is left out as in libVLC's filters. If none comes any more the film must not stand still. */
+        if (++sys->missed >= 5)
+        {
+            msg_Warn(filter, "card-adjust: no output pictures");
+            GiveUp(filter);
+            return pic;
+        }
         picture_Release(pic);
         return NULL;
     }
+    sys->missed = 0;
     picture_CopyProperties(out, pic);
 
     struct constants values = Constants(v, sys->desc.Format == DXGI_FORMAT_P010, filter->fmt_in.video.b_color_range_full);
     ID3D11ShaderResourceView *view[2];
     bool slice;
     Lock(sys);
-    bool ok = Source(filter, in, view, &slice);
+    bool ok = !stop && Source(filter, in, view, &slice);
     if (ok)
     {
         Draw(sys, view, slice, &values);

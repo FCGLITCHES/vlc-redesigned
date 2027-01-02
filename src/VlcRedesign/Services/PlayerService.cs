@@ -1749,6 +1749,7 @@ public sealed partial class PlayerService : IDisposable
     {
         _cardAdjustCheck.Tick += (_, _) =>
         {
+            if (_cardAdjustFailed && !RefreshRoute()) return;   // still opening: once more in a moment
             _cardAdjustCheck.Stop();
             if (!_cardAdjustWorks && OnCard && Adjusted && State is PlaybackState.Playing or PlaybackState.Paused) OnCardAdjust(0);
         };
@@ -1777,7 +1778,7 @@ public sealed partial class PlayerService : IDisposable
         _cardAdjustFailed = true;
         Diagnostics.Note("the graphics card's filter for picture settings " + (state == 0 ? "was not used" : "can't work here"));
         ApplyNativeAdjust();
-        RefreshRoute();
+        if (!RefreshRoute()) _cardAdjustCheck.Start();
     }
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]

@@ -11,7 +11,8 @@ internal static class PictureAdjust
 {
     /// <summary>
     /// Our filter for the graphics card is there and loads. Without it libVLC would take the driver's, so the processor decodes then.
-    /// VLC_REDESIGN_ADJUST=processor goes without it in tests; =fail makes the filter say it can't work.
+    /// VLC_REDESIGN_ADJUST=processor goes without it in tests; =fail makes the filter say it can't work, =later after 100
+    /// pictures, and =nopicture makes it get no more pictures to draw to by then.
     /// </summary>
     public static bool CardPlugin => Plugin.Value;
     private static readonly Lazy<bool> Plugin = new(() => Environment.Is64BitProcess
