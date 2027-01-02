@@ -1,12 +1,13 @@
 name: Updates
-# Installs this version, offers it a made-up 9.9.9 from a local server, and checks that 9.9.9 is what runs afterwards.
+# Installs this version, offers it a made-up 9.9.9 from a local server, and checks that 9.9.9 is what runs afterwards. The public
+# version is offered this one in the same way. NEW and PUBLIC change with every release.
 on:
   pull_request:
     paths: ['src/VlcRedesign/Services/Updater.cs', 'src/VlcRedesign/Services/Usage.cs', 'src/VlcRedesign/Program.cs', 'src/VlcRedesign/App.xaml.cs', 'src/VlcRedesign.Desktop/App.axaml.cs', 'installer/**', '.github/workflows/updates.yml', '.github/desktop/update*', '.github/desktop/from-public.sh']
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: "updates-${{ github.ref }}", cancel-in-progress: true }
-env: { DOTNET_NOLOGO: 1, DOTNET_CLI_TELEMETRY_OPTOUT: 1 }
+env: { DOTNET_NOLOGO: 1, DOTNET_CLI_TELEMETRY_OPTOUT: 1, NEW: 1.2.1, PUBLIC: 1.2.0 }
 jobs:
   windows:
     runs-on: windows-latest
@@ -19,7 +20,7 @@ jobs:
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress | Out-Null
-          foreach ($v in '1.2.0', '9.9.9') {
+          foreach ($v in $env:NEW, '9.9.9') {
             dotnet publish src/VlcRedesign -c Release -r win-x64 --self-contained -p:DebugType=none -p:Version=$v -o out/app -nologo
             if ($LASTEXITCODE) { exit 1 }
             Copy-Item LICENSE, THIRD-PARTY.md, LICENSES out/app -Recurse -Force
@@ -33,24 +34,33 @@ jobs:
         shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release download v1.1.1 -R "$GITHUB_REPOSITORY" -p '*win64-setup.exe' -D pk/public
-          bash .github/desktop/from-public.sh pk/public/*-setup.exe pk/1.2.0/vlc-redesigned-1.2.0-win64-setup.exe 1.2.0 out/public
+          gh release download v$PUBLIC -R "$GITHUB_REPOSITORY" -p '*win64-setup.exe' -D pk/public
+          bash .github/desktop/from-public.sh pk/public/*-setup.exe pk/$NEW/vlc-redesigned-$NEW-win64-setup.exe $NEW out/public
+      - name: The public version updates itself to this one
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          app="$LOCALAPPDATA/Programs/VLC Redesigned"
+          pk/public/*-setup.exe //VERYSILENT //SUPPRESSMSGBOXES //NORESTART
+          bash .github/desktop/update.sh "$app/VlcRedesign.exe" pk/$NEW out/real $NEW
+          powershell -NoProfile -Command "(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -like 'VLC Redesigned*').DisplayVersion" | grep -F "$NEW"
+          "$app/unins000.exe" //VERYSILENT //SUPPRESSMSGBOXES //NORESTART; for _ in $(seq 120); do [ -e "$app/unins000.exe" ] || break; sleep 0.5; done
       - name: Installed with the setup
         if: ${{ !cancelled() }}
         shell: bash
         run: |
-          ./pk/1.2.0/vlc-redesigned-1.2.0-win64-setup.exe //VERYSILENT //SUPPRESSMSGBOXES //NORESTART '//LOG=setup.log' || { echo "the setup ended with $?"; tail -n 40 setup.log; exit 1; }
+          ./pk/$NEW/vlc-redesigned-$NEW-win64-setup.exe //VERYSILENT //SUPPRESSMSGBOXES //NORESTART '//LOG=setup.log' || { echo "the setup ended with $?"; tail -n 40 setup.log; exit 1; }
           bash .github/desktop/update.sh "$LOCALAPPDATA/Programs/VLC Redesigned/VlcRedesign.exe" pk/9.9.9 out/setup
       - name: From the zip
         if: ${{ !cancelled() }}
         shell: bash
         run: |
-          mkdir "portable copy"; 7z x -y "-oportable copy" pk/1.2.0/vlc-redesigned-1.2.0-win64.zip > /dev/null; echo mine > "portable copy/my notes.txt"
+          mkdir "portable copy"; 7z x -y "-oportable copy" pk/$NEW/vlc-redesigned-$NEW-win64.zip > /dev/null; echo mine > "portable copy/my notes.txt"
           bash .github/desktop/update.sh "portable copy/VlcRedesign.exe" pk/9.9.9 out/zip
           [ "$(cat "portable copy/my notes.txt")" = mine ]; [ ! -e "portable copy/.update" ]
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: updates-windows, path: "out/setup\nout/zip\nout/public\n!out/**/updates" }
+        with: { name: updates-windows, path: "out/setup\nout/zip\nout/public\nout/real\n!out/**/updates" }
 
   # The engine the AppImage brings along, collected on an older system than the ones it is for.
   libvlc:
@@ -81,26 +91,37 @@ jobs:
           curl -fsSLo appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
           curl -fsSLo runtime https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
           printf '%s\n' "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool" "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime" | sha256sum -c
-          for v in 1.2.0 9.9.9; do
+          for v in $NEW 9.9.9; do
             dotnet publish src/VlcRedesign.Desktop -c Release -r linux-x64 --self-contained -p:DebugType=none -p:Version=$v -o out/$v -nologo
             bash installer/desktop/pack-linux.sh $v out/$v pk/$v ./appimagetool runtime out/libvlc
           done
           # No one is here to type a password.
           echo 'polkit.addRule(function(a, s) { return polkit.Result.YES; });' | sudo tee /etc/polkit-1/rules.d/00-test.rules > /dev/null
-      - name: The .deb
+      - name: The public version updates itself to this one
+        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          sudo apt-get install -qy --no-install-recommends ./pk/1.2.0/*.deb
+          gh release download v$PUBLIC -R "$GITHUB_REPOSITORY" -p '*.deb' -p '*.AppImage' -D pk/public
+          sudo apt-get install -qy --no-install-recommends ./pk/public/*.deb
+          xvfb-run -a -s "-screen 0 1600x1000x24" bash .github/desktop/update.sh /usr/bin/vlc-redesigned pk/$NEW out/real-deb $NEW
+          dpkg-query -W vlc-redesigned | grep -F $NEW
+          mkdir public; cp pk/public/*.AppImage public/vlc.AppImage; chmod +x public/vlc.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a -s "-screen 0 1600x1000x24" bash .github/desktop/update.sh "$PWD/public/vlc.AppImage" pk/$NEW out/real-appimage $NEW
+          cmp public/vlc.AppImage pk/$NEW/*.AppImage
+      - name: The .deb
+        if: ${{ !cancelled() }}
+        run: |
+          sudo apt-get install -qy --no-install-recommends ./pk/$NEW/*.deb
           xvfb-run -a -s "-screen 0 1600x1000x24" bash .github/desktop/update.sh /usr/bin/vlc-redesigned pk/9.9.9 out/deb
           dpkg-query -W vlc-redesigned | grep 9.9.9
       - name: The AppImage
         if: ${{ !cancelled() }}
         run: |
-          mkdir "my apps"; cp pk/1.2.0/*.AppImage "my apps/vlc.AppImage"; chmod +x "my apps/vlc.AppImage"
+          mkdir "my apps"; cp pk/$NEW/*.AppImage "my apps/vlc.AppImage"; chmod +x "my apps/vlc.AppImage"
           APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a -s "-screen 0 1600x1000x24" bash .github/desktop/update.sh "$PWD/my apps/vlc.AppImage" pk/9.9.9 out/appimage
           cmp "my apps/vlc.AppImage" pk/9.9.9/*.AppImage
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: updates-linux, path: "out/deb\nout/appimage\n!out/**/updates" }
+        with: { name: updates-linux, path: "out/deb\nout/appimage\nout/real-deb\nout/real-appimage\n!out/**/updates" }
 
   macos:
     runs-on: macos-latest
@@ -117,19 +138,25 @@ jobs:
         run: for a in arm64 x86_64; do bash installer/desktop/build-ffmpeg-macos.sh $a out/ffmpeg/$a; done
       - name: Two versions
         run: |
-          for v in 1.2.0 9.9.9; do
+          for v in $NEW 9.9.9; do
             dotnet publish src/VlcRedesign.Desktop -c Release -r osx-arm64 --self-contained -p:DebugType=none -p:Version=$v -o out/$v -nologo
             bash installer/desktop/pack-macos.sh $v arm64 out/$v out/ffmpeg/arm64 pk/$v
           done
-      - name: The app
+      - name: The public version updates itself to this one, and this one to the next
+        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          mkdir -p mount "$HOME/Applications"; hdiutil attach pk/1.2.0/*.dmg -nobrowse -mountpoint mount -quiet
-          cp -R "mount/VLC Redesigned.app" "$HOME/Applications/"; hdiutil detach mount -quiet
-          # "open" starts the app without this shell's variables; the new version gets them from launchd.
-          for n in VLC_REDESIGN_SETTINGS_DIR=$PWD/out/app/settings VLC_REDESIGN_TRACE=$PWD/out/app VLC_REDESIGN_SCRIPT=$PWD/.github/desktop/update.txt VLC_REDESIGN_LIBVLCOPTS=--aout=adummy VLC_REDESIGN_UPDATES=http://127.0.0.1:8123/latest VLC_REDESIGN_SITE=http://127.0.0.1:8123; do launchctl setenv "${n%%=*}" "${n#*=}"; done
-          bash .github/desktop/update.sh "$HOME/Applications/VLC Redesigned.app/Contents/MacOS/VlcRedesign" pk/9.9.9 out/app
-          defaults read "$HOME/Applications/VLC Redesigned.app/Contents/Info.plist" CFBundleShortVersionString | grep 9.9.9
-          ls -A "$HOME/Applications"
+          gh release download v$PUBLIC -R "$GITHUB_REPOSITORY" -p '*arm64.dmg' -D pk/public
+          updates() { # DMG NEW_PACKAGES OUT_FOLDER NEW_VERSION
+            rm -rf "$HOME/Applications/VLC Redesigned.app"; mkdir -p mount "$HOME/Applications"; hdiutil attach "$1" -nobrowse -mountpoint mount -quiet
+            cp -R "mount/VLC Redesigned.app" "$HOME/Applications/"; hdiutil detach mount -quiet
+            # "open" starts the app without this shell's variables; the new version gets them from launchd.
+            for n in VLC_REDESIGN_SETTINGS_DIR=$PWD/$3/settings VLC_REDESIGN_TRACE=$PWD/$3 VLC_REDESIGN_SCRIPT=$PWD/.github/desktop/update.txt VLC_REDESIGN_LIBVLCOPTS=--aout=adummy VLC_REDESIGN_UPDATES=http://127.0.0.1:8123/latest VLC_REDESIGN_SITE=http://127.0.0.1:8123; do launchctl setenv "${n%%=*}" "${n#*=}"; done
+            bash .github/desktop/update.sh "$HOME/Applications/VLC Redesigned.app/Contents/MacOS/VlcRedesign" "$2" "$3" "$4" || return 1
+            defaults read "$HOME/Applications/VLC Redesigned.app/Contents/Info.plist" CFBundleShortVersionString | grep -F "$4"
+          }
+          bad=0; updates pk/public/*.dmg pk/$NEW out/real $NEW || bad=1
+          updates pk/$NEW/*.dmg pk/9.9.9 out/app 9.9.9 || bad=1
+          ls -A "$HOME/Applications"; exit $bad
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: updates-macos, path: "out/app\n!out/**/updates" }
+        with: { name: updates-macos, path: "out/app\nout/real\n!out/**/updates" }
