@@ -36,7 +36,7 @@ public partial class MainWindow : Window
         Diagnostics.Mark("ctor");
         InitializeComponent();
         Diagnostics.Mark("InitializeComponent done");
-        _player = new PlayerService(Dispatcher, Video);
+        _player = new PlayerService(Dispatcher, Video) { HardwareKinds = _settings.HardwareKinds, ProcessorKinds = _settings.ProcessorKinds };
         // Videos with a subtitle file beside them start software-decoded so the subtitle shows from the first frame.
         _player.SubtitlesExpected = path =>
         {
@@ -146,18 +146,21 @@ public partial class MainWindow : Window
 
     private void OpenFiles()
     {
+        Usage.Count("open-files");
         var dlg = new OpenFileDialog { Multiselect = true, Filter = MediaFormats.OpenFileFilter, Title = "Open Files", ClientGuid = PickerMemory.Media };
         if (dlg.ShowDialog(this) == true) OpenPaths(dlg.FileNames);
     }
 
     private void OpenFolder()
     {
+        Usage.Count("open-folder");
         var dlg = new OpenFolderDialog { Title = "Open Folder", Multiselect = true, ClientGuid = PickerMemory.Media };
         if (dlg.ShowDialog(this) == true) OpenPaths(dlg.FolderNames);
     }
 
     private void OpenNetworkStream()
     {
+        Usage.Count("network-stream");
         var urls = NetworkStreamDialog.Ask(this);
         if (urls.Count > 0) OpenPaths(urls);
     }
@@ -206,7 +209,10 @@ public partial class MainWindow : Window
 
         if (state == PlaybackState.Playing) TryResume();
         if (state == PlaybackState.Error && _player.Current is { } failed && (IsUrl(failed) || File.Exists(failed)))
+        {
+            Usage.CantPlay(failed);
             ShowOsd("Can't play this file");
+        }
         if (state is PlaybackState.Idle or PlaybackState.Ended)
         {
             if (state == PlaybackState.Ended && _player.Current is { } done) _settings.ResumePositions.Remove(done);
@@ -238,6 +244,8 @@ public partial class MainWindow : Window
     {
         SaveResumePosition();
         _timedItem = path;
+        if (path != null && _player.LastReason is PlayReason.Open or PlayReason.Advance)
+            Usage.Count("play." + (_tvByUrl.ContainsKey(path ?? "") ? "tv" : IsUrl(path ?? "") ? "stream" : MediaFormats.IsAudio(path ?? "") ? "music" : "video"));
         // A reload (subtitle switch, option change) restarts the same item where it was: no second resume or prompt.
         if (path == null || _player.LastReason is PlayReason.Open or PlayReason.Advance) _resumeCheckedFor = null;
         _time = 0;
@@ -433,6 +441,8 @@ public partial class MainWindow : Window
         menu.Items.Add(Item("Customize Player", "menu-paint", null, ShowCustomize));
         menu.Items.Add(Item("Settings", "menu-settings", "Ctrl + P", ShowSettings));
         menu.Items.Add(Item("About VLC", "menu-info", "Shift + F1", ShowAbout));
+        menu.Items.Add(Item("Donate", "menu-favorite", null, Links.Donate));
+        if (Updater.State == UpdateState.Ready) menu.Items.Insert(0, Item($"Restart to Update ({Updater.Latest})", "menu-refresh", null, RestartToUpdate));
         return menu;
     }
 
@@ -673,6 +683,7 @@ public partial class MainWindow : Window
 
     private void OpenDisc()
     {
+        Usage.Count("open-disc");
         var drive = DriveInfo.GetDrives().FirstOrDefault(d => d.DriveType == DriveType.CDRom && d.IsReady);
         if (drive != null)
             OpenPaths([$"dvd:///{drive.Name.Replace('\\', '/')}"]);
@@ -691,6 +702,7 @@ public partial class MainWindow : Window
 
     private void TakeSnapshot()
     {
+        Usage.Count("snapshot");
         var folder = Environment.GetEnvironmentVariable("VLC_REDESIGN_SETTINGS_DIR") != null
             && Environment.GetEnvironmentVariable("VLC_REDESIGN_TRACE") is { Length: > 0 } trace
             ? Path.Combine(trace, "snapshots") : SystemFeatures.Folder(Environment.SpecialFolder.MyPictures);
@@ -776,14 +788,19 @@ public partial class MainWindow : Window
         return item;
     }
 
-    private void ShowShortcuts() => EditShortcuts();
+    private void ShowShortcuts()
+    {
+        Usage.Count("shortcuts");
+        EditShortcuts();
+    }
 
     private void ShowAbout()
     {
         var version = typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
         var libvlc = _player.LibVlcVersion;
         // libVLC reports "3.0.21 Vetinari"; the chip only needs the number.
-        AboutDialog.Show(this, version, libvlc.Split(' ')[0]);
+        Usage.Count("about");
+        if (AboutDialog.Show(this, version, libvlc.Split(' ')[0])) RestartToUpdate();
     }
 
     // ---------------------------------------------------------------- keyboard & mouse

@@ -41,6 +41,13 @@ internal static class Program
             }
         }
 
+        if (OperatingSystem.IsLinux())
+        {
+            // Avalonia paces itself. A driver that also waits for the screen on every window (NVIDIA's under Wayland) holds all of them up.
+            LibVlcLoader.SetNative("__GL_SYNC_TO_VBLANK", "0");
+            LibVlcLoader.SetNative("vblank_mode", "0");
+            LibVlcLoader.LoadWindowSpares();
+        }
         LibVlcLoader.Attach();
         Warmup.Begin(args);
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args, Avalonia.Controls.ShutdownMode.OnMainWindowClose);
@@ -49,11 +56,14 @@ internal static class Program
     public static AppBuilder BuildAvaloniaApp()
     {
         bool software = Warmup.SoftwareRendering();
-        var app = AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace();
+        // Without a graphics card the toolkit takes new memory for every picture of the window, eight megabytes in full screen, and
+        // that alone cost a 60 fps film a third of its pictures. Kept, the same memory serves them all.
+        var x11 = new X11PlatformOptions { UseRetainedFramebuffer = true };
+        if (software) x11.RenderingMode = [X11RenderingMode.Software];
+        var app = AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace().With(x11);
         if (!software) return app;
         return app
             .With(new Win32PlatformOptions { RenderingMode = [Win32RenderingMode.Software] })
-            .With(new X11PlatformOptions { RenderingMode = [X11RenderingMode.Software] })
             .With(new AvaloniaNativePlatformOptions { RenderingMode = [AvaloniaNativeRenderingMode.Software] });
     }
 

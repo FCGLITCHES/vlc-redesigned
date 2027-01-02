@@ -75,6 +75,12 @@ public sealed partial class PlayerService : IDisposable
             RouteChanging?.Invoke(false);
             Reload();
         }
+        else if (NativeOutput && (AdjustOffCard ? OnCard : _offCard))
+        {
+            Diagnostics.Note($"picture settings {(AdjustOffCard ? "on: the processor decodes" : "off: back to the graphics card")}");
+            RouteChanging?.Invoke(true);
+            Reload();
+        }
         return true;
     }
 
@@ -155,7 +161,9 @@ public sealed partial class PlayerService : IDisposable
     }
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (int Width, int Height)> _videoDimensions = new(StringComparer.OrdinalIgnoreCase);
-    private bool _disposed;
+    // Once set, nothing may ask libVLC about the player: it is gone, and asking ends the app with a crash (on a Mac, closing
+    // while a song played did that one time in eight). The window lives a moment longer and still reads the time and the tracks.
+    private volatile bool _disposed;
     private readonly DispatcherTimer _nativeStartup = new() { Interval = TimeSpan.FromSeconds(8) };
     public bool NativeOutput { get; private set; }
     public Func<bool, int, int, IntPtr>? ConfigureVideoOutput { get; set; }
@@ -259,6 +267,9 @@ public sealed partial class PlayerService : IDisposable
             _libVlc.Log += (_, e) => log.Write($"{DateTime.Now:HH:mm:ss.fff} [{e.Module}] {e.Message}");
         _player = new MediaPlayer(_libVlc);
         _decoderWatchEnd.Tick += (_, _) => WatchDecoder(false);
+        _judge.Tick += (_, _) => OnJudge();
+        _oneThreadCheck.Tick += (_, _) => OnOneThreadCheck();
+        _keepUp.Tick += (_, _) => OnKeepUp();
         _stereoHold.Tick += (_, _) => OnStereoHoldTick();
         _muteCheck.Tick += (_, _) => OnMuteCheck();
         _settle.Tick += (_, _) => OnSettleTick();
@@ -336,7 +347,8 @@ public sealed partial class PlayerService : IDisposable
         });
         _player.Paused += (_, _) => Post(() => SetState(PlaybackState.Paused));
         // A new video output: re-attach (or drop) the native colour filter, which libVLC keeps per output.
-        _player.Vout += (_, e) => { if (e.Count > 0) Post(ApplyNativeAdjust); };
+        _player.Vout += (_, e) => { if (e.Count > 0) Post(() => ApplyNativeAdjust(true)); };
+        WatchCardAdjust();
         _player.Muted += (_, _) => Post(() => OnOutputMute(true));
         _player.Unmuted += (_, _) => Post(() => OnOutputMute(false));
         _player.Stopped += (_, _) => Post(() =>
@@ -405,8 +417,8 @@ public sealed partial class PlayerService : IDisposable
     public IReadOnlyList<string> Queue => _queue;
     public int Index { get; private set; } = -1;
     public string? Current => Index >= 0 && Index < _queue.Count ? _queue[Index] : null;
-    public long Length => _player.Length;
-    public long Time => ReverseTime ?? _pinnedTime ?? (_player.Time is var t && t <= 0 && _soughtTime is { } sought ? sought : t);
+    public long Length => _disposed ? 0 : _player.Length;
+    public long Time => ReverseTime ?? _pinnedTime ?? (EngineTime is var t && t <= 0 && _soughtTime is { } sought ? sought : t);
     private long? _soughtTime; // the last seek's target, until libVLC reports a time of its own
     // The paused picture's exact time (reverse playback handing back), until playback moves: libVLC's own time can lag
     // a paused picture by many frames.
@@ -441,7 +453,7 @@ public sealed partial class PlayerService : IDisposable
     }
 
     /// <summary>libVLC's own time, also while reverse playback shows another.</summary>
-    public long EngineTime => _player.Time;
+    public long EngineTime => _disposed ? 0 : _player.Time;
 
     /// <summary>The picture's time while reverse playback shows it (libVLC is paused meanwhile); null otherwise.</summary>
     public long? ReverseTime { get; set; }
@@ -454,8 +466,8 @@ public sealed partial class PlayerService : IDisposable
 
     /// <summary>Tells the time listeners about a time libVLC isn't playing (reverse playback).</summary>
     public void AnnounceTime(long ms) => TimeChanged?.Invoke(this, ms);
-    public float Position => _player.Position;
-    public bool IsSeekable => _player.IsSeekable;
+    public float Position => _disposed ? 0 : _player.Position;
+    public bool IsSeekable => !_disposed && _player.IsSeekable;
     public bool Loop { get; set; }
     public bool RepeatOne { get; set; }
 
@@ -599,12 +611,12 @@ public sealed partial class PlayerService : IDisposable
 
     /// <summary>libVLC's own mute state of the output (diagnostics): follows the Windows audio session, so it shows
     /// a mute the app did not ask for.</summary>
-    public bool OutputMuted => _player.Mute;
+    public bool OutputMuted => !_disposed && _player.Mute;
 
     public float Rate
     {
         // While it is stepping down the speed asked for is the answer, so the controls don't show the steps.
-        get => _rateTarget ?? _player.Rate;
+        get => _rateTarget ?? (_disposed ? 1 : _player.Rate);
         set
         {
             _rateTarget = Math.Clamp(value, 0.25f, 4f);
@@ -931,28 +943,42 @@ public sealed partial class PlayerService : IDisposable
             ? new Media(_libVlc, uri)
             : new Media(_libVlc, path, FromType.FromPath);
         foreach (var option in MediaOptions) media.AddOption(option);
+        // VLC_REDESIGN_VLCOPTS=":opt1 :opt2" adds media options for experiments (diagnostics only, recorded by bench.ps1).
+        string[] experiments = Environment.GetEnvironmentVariable("VLC_REDESIGN_VLCOPTS")?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
         // Hardware decoding unless the user turned it off or this item shows subtitles (see _softwareItems).
         // The last :avcodec-hw option wins; the preferences may already have added one.
         bool software = _softwareItems.Contains(path) || keepSubtitles is { Count: > 0 } || (SubtitlesExpected?.Invoke(path) ?? false);
         string? chosen = MediaOptions.LastOrDefault(o => o.StartsWith(":avcodec-hw=", StringComparison.Ordinal));
+        // Left open until the size is known, where the app chooses by it (see ChooseDecoder).
+        bool choose = !software && chosen == null && SystemFeatures.CopyBackDecoder != null && !ChoosesDecoder(experiments)
+            && !(ItemOptions.TryGetValue(path, out var own) && ChoosesDecoder(own));
         if (software) media.AddOption(":avcodec-hw=none");
-        else if (chosen == null) media.AddOption(":avcodec-hw=" + SystemFeatures.HardwareDecoder);
-        _hardwareActive = !software && chosen != ":avcodec-hw=none";
-        // libVLC's hurry-up (skip and withhold pictures once the decoder runs late) never recovered 4K60 hardware decoding
-        // after a 600 ms stall: 13-14 pictures a second for as long as it played. Without it the late pictures are
-        // dropped by the video output and playback is back to 60 within a second. Kept for software decoding, where
-        // it is what lets an overloaded decoder catch up (tmp/validation/step07/stall-*).
-        if (_hardwareActive) media.AddOption(":no-avcodec-hurry-up");
+        else if (chosen == null && !choose) media.AddOption(":avcodec-hw=" + SystemFeatures.HardwareDecoder);
+        bool card = SystemFeatures.GraphicsCard;
+        if (!card) media.AddOption(chosen = ":avcodec-hw=none");
+        _judged = null;
+        _hardwareActive = !software && !choose && (chosen ?? SystemFeatures.HardwareDecoder) is not (":avcodec-hw=none" or "none");
+        if (!_hardwareActive && SystemFeatures.SoftwareDecoding is { } plain) media.AddOption(plain);
+        // libVLC's hurry-up (skip pictures once the decoder runs late) stays on. Without it every jump, and every film opened
+        // in the middle, leaves the decoder skipping the pictures nothing else is made from, as only hurry-up takes that back:
+        // 29 to 43 of 60 a second. It was off for the graphics card, as 4K60 once never recovered from a 600 ms stall; now it
+        // did after all of 18 stalls of 200 to 1500 ms (2027-01-02). Linux and Mac switch it off for a film that is far too
+        // much for the computer (see OnJudge).
+        if (reason != PlayReason.Reload) _overloaded = null;
+        _choosing = choose;
+        if (_overloaded == path) media.AddOption(":no-avcodec-hurry-up");
+        LightenDecoding(media, path);
+        if (SystemFeatures.WatchesPace && !choose && _overloaded != path) { (_judged, _judgeTick, _farBehind) = (path, 0, 0); _judge.Start(); }
         _hardwareDecoder = null;
+        _offCard = false;
         VideoTrackInfo = null;
         AudioTrackInfo = null;
         ItemOpenedTick = Environment.TickCount64;
         LastSeekTick = 0;
         WatchDecoder(_hardwareActive);
+        _oneThreadCheck.Stop();
         BeginSettle(reason == PlayReason.Reload ? pausedReload : StartPaused, _reloadAt);
-        // VLC_REDESIGN_VLCOPTS=":opt1 :opt2" adds media options for experiments (diagnostics only, recorded by bench.ps1).
-        if (Environment.GetEnvironmentVariable("VLC_REDESIGN_VLCOPTS") is { Length: > 0 } experiment)
-            foreach (var option in experiment.Split(' ', StringSplitOptions.RemoveEmptyEntries)) media.AddOption(option);
+        foreach (var option in experiments) media.AddOption(option);
         if (ItemOptions.TryGetValue(path, out var itemOptions))
             foreach (var option in itemOptions) media.AddOption(option);
         // A reload starts where the item was: opening at the start and seeking afterwards showed (and sounded) a moment
@@ -979,6 +1005,8 @@ public sealed partial class PlayerService : IDisposable
         }
         int openingGeneration = _generation;
         string hdrMode = HdrMode;
+        // With a colour filter on, a kept output showed the next video without it when the processor decoded (2027-01-02).
+        bool reuse = ReuseOutput && !Adjusted;
         // The size read while the app was starting (the file it was launched with).
         if (!_videoDimensions.ContainsKey(path) && Warmup.VideoSize(path, wait: false) is { } warm) _videoDimensions[path] = warm;
         // What this item's frames should measure, for the surface's format callback; unknown until read below.
@@ -1006,11 +1034,9 @@ public sealed partial class PlayerService : IDisposable
             if (requestNative && !native) _nativeFailures.Add(path);
             if (native)
             {
-                // Subtitle compositing belongs to the native output and does not require a software decoder.
-                media.AddOption(chosen ?? ":avcodec-hw=" + SystemFeatures.HardwareDecoder);
-                media.AddOption(":vout=direct3d11");
+                DecodeForNative(media, chosen);
                 SetOutputHdrMode(hdrMode);
-                _hardwareActive = chosen != ":avcodec-hw=none";
+                UseOneThread(media, path);
                 _nativeStartup.Start();
             }
             NativeOutput = native;
@@ -1020,7 +1046,7 @@ public sealed partial class PlayerService : IDisposable
                 // From one GPU-drawn video to the next, libVLC keeps its output (window, device, swap chain) and the
                 // next video draws into it, as in VLC's own playlist: taking it down and making it again was about
                 // 200 ms of every switch (2026-12-07). Any other change tears the old output down first (see below).
-                if (native && _liveNativeOutput == target && ReuseOutput && _liveHdrMode == hdrMode) Diagnostics.Mark("transport: output kept");
+                if (native && _liveNativeOutput == target && reuse && _liveHdrMode == hdrMode) Diagnostics.Mark("transport: output kept");
                 else
                 {
                     _player.Stop();
@@ -1030,6 +1056,7 @@ public sealed partial class PlayerService : IDisposable
                 _liveHdrMode = hdrMode;
                 Surface.Detach(_player);
                 _player.Hwnd = target;
+                if (native && !card) DrawOnProcessor();
                 if (!native) Surface.Attach(_player);
                 _player.EnableMouseInput = false;
                 _player.EnableKeyInput = false;
@@ -1052,7 +1079,7 @@ public sealed partial class PlayerService : IDisposable
             Diagnostics.Mark("transport: open begins");
             (int Width, int Height) size = default;
             Task<MediaParsedStatus>? parsing = null;
-            if (ConfigureVideoOutput != null && !_videoDimensions.TryGetValue(path, out size) && File.Exists(path)
+            if ((ConfigureVideoOutput != null || choose) && !_videoDimensions.TryGetValue(path, out size) && File.Exists(path)
                 && Environment.GetEnvironmentVariable("VLC_REDESIGN_SKIP_VIDEO_PROBE") != "1")
             {
                 if (Warmup.VideoSize(path, wait: true) is { } started)
@@ -1072,7 +1099,7 @@ public sealed partial class PlayerService : IDisposable
             }
             // A GPU output that is drawing stays until the route for this item is known: the next video draws into
             // it (see the direct path above), and it is taken down below when the item needs something else.
-            bool kept = ReuseOutput && _liveNativeOutput != IntPtr.Zero && _liveHdrMode == hdrMode;
+            bool kept = reuse && _liveNativeOutput != IntPtr.Zero && _liveHdrMode == hdrMode;
             if (!kept)
             {
                 _player.Stop();
@@ -1099,17 +1126,23 @@ public sealed partial class PlayerService : IDisposable
             {
                 if (_disposed || openingGeneration != _generation) return;
                 Diagnostics.Mark("ui: configuring output");
+                // Dolby Vision's own colours need the picture in a form that libVLC can't fetch from the card (see VideoSurface.OnFormat).
+                if (SystemFeatures.CopyBackDecoder != null && VideoColor.Known(path) is { Dovi5: true })
+                {
+                    media.AddOption(":avcodec-hw=none");
+                    _hardwareActive = false;
+                }
+                else if (choose) ChooseDecoder(media, path, size.Width, size.Height);
+                if (SystemFeatures.CopyBackDecoder != null) CardInUse(choose && _hardwareActive); // the previous item has stopped by now
                 bool requestNative = WantNative(path, size.Width, size.Height);
                 IntPtr target = ConfigureVideoOutput?.Invoke(requestNative, size.Width, size.Height) ?? IntPtr.Zero;
                 bool native = NativeOutput = target != IntPtr.Zero;
                 if (requestNative && !NativeOutput) _nativeFailures.Add(path);
                 if (NativeOutput)
                 {
-                    // Subtitle compositing belongs to the native output and does not require a software decoder.
-                    media.AddOption(chosen ?? ":avcodec-hw=" + SystemFeatures.HardwareDecoder);
-                    media.AddOption(":vout=direct3d11");
+                    DecodeForNative(media, chosen);
                     SetOutputHdrMode(hdrMode);
-                    _hardwareActive = chosen != ":avcodec-hw=none";
+                    UseOneThread(media, path);
                     _nativeStartup.Start();
                 }
                 Send(() =>
@@ -1124,6 +1157,7 @@ public sealed partial class PlayerService : IDisposable
                     _liveHdrMode = hdrMode;
                     Surface.Detach(_player);
                     _player.Hwnd = target;
+                    if (native && !card) DrawOnProcessor();
                     if (!native) Surface.Attach(_player);
                     _player.EnableMouseInput = false;
                     _player.EnableKeyInput = false;
@@ -1245,6 +1279,32 @@ public sealed partial class PlayerService : IDisposable
         finally { Marshal.FreeCoTaskMem(value); }
     }
 
+    /// <summary>Our own output for the processor, libVLC's choice if it can't start. Setting the window resets this, so it comes after.</summary>
+    private void DrawOnProcessor()
+    {
+        IntPtr name = Marshal.StringToCoTaskMemUTF8("cpudraw,any");
+        try
+        {
+            int error = VarSetChecked(_player.NativeReference, "vout", 0x0040, name);
+            if (error != 0) Diagnostics.Note("processor output refused: " + error);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { Diagnostics.Note("processor output: " + ex.Message); }
+        finally { Marshal.FreeCoTaskMem(name); }
+    }
+
+    /// <summary>Turns and mirrors the native picture; only the output for the processor can (it looks at this before every picture).</summary>
+    public void SetNativeTurn(int degrees, bool mirrored, bool upsideDown)
+    {
+        if (SystemFeatures.GraphicsCard) return;
+        try
+        {
+            const int number = 0x0030;   // VLC_VAR_INTEGER
+            _ = VarCreate(_player.NativeReference, "cpudraw-turn", number);
+            _ = VarSetChecked(_player.NativeReference, "cpudraw-turn", number, (degrees / 90 & 3) | (mirrored ? 4 : 0) | (upsideDown ? 8 : 0));
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { Diagnostics.Note("turn: " + ex.Message); }
+    }
+
     [DllImport("libvlccore", EntryPoint = "var_Create", CallingConvention = CallingConvention.Cdecl)]
     private static extern int VarCreate(IntPtr obj, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int type);
 
@@ -1363,11 +1423,11 @@ public sealed partial class PlayerService : IDisposable
     public IReadOnlyList<string> ExternalSubtitles => _externalSubtitles;
 
     public IReadOnlyList<(int Id, string Name)> VideoTracks =>
-        _player.VideoTrackDescription.Select(t => (t.Id, t.Name ?? $"Track {t.Id}")).ToList();
+        _disposed ? [] : _player.VideoTrackDescription.Select(t => (t.Id, t.Name ?? $"Track {t.Id}")).ToList();
 
     public int VideoTrack
     {
-        get => _player.VideoTrack;
+        get => _disposed ? -1 : _player.VideoTrack;
         set => _player.SetVideoTrack(value);
     }
 
@@ -1381,7 +1441,7 @@ public sealed partial class PlayerService : IDisposable
     /// <summary>Subtitle delay in milliseconds.</summary>
     public long SubtitleDelay
     {
-        get => _player.SpuDelay / 1000;
+        get => _disposed ? 0 : _player.SpuDelay / 1000;
         set => _player.SetSpuDelay(value * 1000);
     }
 
@@ -1419,7 +1479,7 @@ public sealed partial class PlayerService : IDisposable
         }
     }
 
-    public int Chapter => _player.Chapter;
+    public int Chapter => _disposed ? -1 : _player.Chapter;
 
     // libVLCSharp exposes the preset/band tables as instance members.
     private static readonly Lazy<Equalizer> Tables = new(() => new Equalizer());
@@ -1672,28 +1732,109 @@ public sealed partial class PlayerService : IDisposable
 
     private (float Hue, float Brightness, float Contrast, float Saturation, float Gamma) _adjust = (0, 1, 1, 1, 1);
     private bool _nativeAdjustOn;
+    private bool _offCard; // the processor decodes the current item because of the picture settings
+
+    private bool Adjusted => _adjust is not (0, 1, 1, 1, 1);
+
+    /// <summary>The colours are changed, and our filter for the graphics card (src/libvlc-cardadjust) can't do that here.</summary>
+    private bool AdjustOffCard => Adjusted && !(_d3d11 && !_cardAdjustFailed && PictureAdjust.CardPlugin);
+
+    private bool _d3d11;             // the decoder whose pictures our filter takes; DXVA2 is libVLC's Direct3D 9 side
+    private bool _cardAdjustFailed;  // until the app closes
+    private bool _cardAdjustWorks;
+    private readonly DispatcherTimer _cardAdjustCheck = new() { Interval = TimeSpan.FromMilliseconds(1500) };
+    private VarCallback? _cardAdjustSaid;
+
+    // Our filter says on this variable of the player whether it works (1) or can't (2). When it can't, it lets the pictures
+    // through as they are, so nothing wrong is seen, and the film opens again with the processor decoding.
+    private void WatchCardAdjust()
+    {
+        _cardAdjustCheck.Tick += (_, _) =>
+        {
+            if (_cardAdjustFailed && !RefreshRoute()) return;   // still opening: once more in a moment
+            _cardAdjustCheck.Stop();
+            if (!_cardAdjustWorks && OnCard && Adjusted && State is PlaybackState.Playing or PlaybackState.Paused) OnCardAdjust(0);
+        };
+        try
+        {
+            _cardAdjustSaid = (_, _, _, now, _) => { Post(() => OnCardAdjust((int)now)); return 0; };
+            foreach (var name in CardAdjustNames) _ = VarCreate(_player.NativeReference, name, 0x0050);   // VLC_VAR_FLOAT
+            _ = VarCreate(_player.NativeReference, "card-adjust", 0x0030);   // VLC_VAR_INTEGER
+            VarAddCallback(_player.NativeReference, "card-adjust", _cardAdjustSaid, IntPtr.Zero);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { _cardAdjustFailed = true; }
+    }
+
+    private static readonly string[] CardAdjustNames = ["card-hue", "card-brightness", "card-contrast", "card-saturation", "card-gamma"];
+
+    private void SetCardAdjust(string name, float value)
+    {
+        try { _ = VarSetChecked(_player.NativeReference, name, 0x0050, BitConverter.SingleToInt32Bits(value)); }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
+    }
+
+    private void OnCardAdjust(int state)
+    {
+        if (state == 1) { _cardAdjustWorks = true; return; }
+        if (_cardAdjustFailed) return;
+        _cardAdjustFailed = true;
+        Diagnostics.Note("the graphics card's filter for picture settings " + (state == 0 ? "was not used" : "can't work here"));
+        ApplyNativeAdjust();
+        if (!RefreshRoute()) _cardAdjustCheck.Start();
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int VarCallback(IntPtr obj, IntPtr name, long old, long now, IntPtr data);
+
+    [DllImport("libvlccore", EntryPoint = "var_AddCallback", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void VarAddCallback(IntPtr obj, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, VarCallback callback, IntPtr data);
+
+    /// <summary>The graphics card decodes the current item, by libVLC's own word, so its pictures never leave the card.</summary>
+    private bool OnCard => _hardwareActive && _hardwareDecoder != null;
+
+    // UI thread. Which decoder an item gets on the GPU route. Subtitles are drawn by the output there and don't need the processor;
+    // changed colours do. Through the converter they would cost less for a 4K60 film, but that holds it to 1080p and doesn't map HDR.
+    private void DecodeForNative(Media media, string? chosen)
+    {
+        const string None = ":avcodec-hw=none";
+        _d3d11 = chosen is null or ":avcodec-hw=d3d11va";
+        _offCard = AdjustOffCard && chosen != None;
+        _hardwareActive = !_offCard && chosen != None;
+        media.AddOption(_offCard ? None : chosen ?? ":avcodec-hw=" + SystemFeatures.HardwareDecoder);
+        if (_offCard) media.AddOption(":avcodec-hurry-up");
+        WatchDecoder(_hardwareActive);
+    }
 
     /// <summary>
-    /// The native route draws without the app's converter, so colour filters go to libVLC's "adjust" filter instead;
-    /// on Direct3D 11 surfaces that is the GPU video processor (d3d11_filters), live, with no reload and no copy back.
+    /// The native route draws without the app's converter, so colour filters go to the "adjust" filter instead, live: ours on
+    /// the graphics card, libVLC's own where the processor decodes.
     /// libVLC attaches it to the current video output only, so this runs again for each new output (the Vout event).
     /// </summary>
-    private void ApplyNativeAdjust()
+    private void ApplyNativeAdjust(bool newOutput = false)
     {
         var a = _adjust;
-        bool want = NativeOutput && !(a.Hue == 0 && a.Brightness == 1 && a.Contrast == 1 && a.Saturation == 1 && a.Gamma == 1);
+        // Not on a card that can't, until the film has been opened again for the processor (see RefreshRoute).
+        bool want = NativeOutput && Adjusted && !(OnCard && AdjustOffCard);
+        // Which filter libVLC takes depends on who decodes, which it only says later: ours has variables of its own.
+        float[] card = [a.Hue, a.Brightness, a.Contrast, a.Saturation, a.Gamma];
+        if (want) (a.Hue, a.Brightness, a.Contrast, a.Gamma) = PictureAdjust.ForProcessor(a.Hue, a.Brightness, a.Contrast, a.Gamma, Current is { } path && VideoColor.Known(path) is { FullRange: true });
+        if (want && OnCard && !_cardAdjustWorks) _cardAdjustCheck.Start();
         if (!want && !_nativeAdjustOn) return;
         _nativeAdjustOn = want;
         Send(() =>
         {
             if (want)
             {
+                for (int i = 0; i < card.Length; i++) SetCardAdjust(CardAdjustNames[i], card[i]);
                 _player.SetAdjustFloat(VideoAdjustOption.Hue, a.Hue);
                 _player.SetAdjustFloat(VideoAdjustOption.Brightness, a.Brightness);
                 _player.SetAdjustFloat(VideoAdjustOption.Contrast, a.Contrast);
                 _player.SetAdjustFloat(VideoAdjustOption.Saturation, a.Saturation);
                 _player.SetAdjustFloat(VideoAdjustOption.Gamma, a.Gamma);
             }
+            // Said before the output was there, libVLC only remembers it and takes the next "on" for no change: a film opened
+            // with settings already saved could come up without them.
+            if (want && newOutput) _player.SetAdjustInt(VideoAdjustOption.Enable, 0);
             _player.SetAdjustInt(VideoAdjustOption.Enable, want ? 1 : 0);
             Diagnostics.Note($"native adjust {(want ? "on" : "off")} hue={a.Hue} brightness={a.Brightness} contrast={a.Contrast} saturation={a.Saturation} gamma={a.Gamma}");
         });
@@ -1713,7 +1854,7 @@ public sealed partial class PlayerService : IDisposable
     /// libvlc_media_player_get_media, which retains, and the wrapper has no finalizer, so every undisposed read keeps
     /// that media (and its native resources) alive for the rest of the session.
     /// </summary>
-    private Media? CurrentMedia() => _player.Media;
+    private Media? CurrentMedia() => _disposed ? null : _player.Media;
 
     /// <summary>Restarts the current item at the same position (for options that only apply when opening).</summary>
     public void Reload() => Reload(int.MinValue);
@@ -1743,27 +1884,27 @@ public sealed partial class PlayerService : IDisposable
     private static extern void libvlc_media_player_set_media(IntPtr player, IntPtr media);
 
     public IReadOnlyList<(int Id, string Name)> AudioTracks =>
-        _player.AudioTrackDescription.Select(t => (t.Id, t.Name ?? $"Track {t.Id}")).ToList();
+        _disposed ? [] : _player.AudioTrackDescription.Select(t => (t.Id, t.Name ?? $"Track {t.Id}")).ToList();
 
     public int AudioTrack
     {
-        get => _player.AudioTrack;
+        get => _disposed ? -1 : _player.AudioTrack;
         set => _player.SetAudioTrack(value);
     }
 
     public IReadOnlyList<(int Id, string Name)> SubtitleTracks =>
-        _player.SpuDescription.Select(t => (t.Id, t.Name ?? $"Track {t.Id}")).ToList();
+        _disposed ? [] : _player.SpuDescription.Select(t => (t.Id, t.Name ?? $"Track {t.Id}")).ToList();
 
     public int SubtitleTrack
     {
-        get => _player.Spu;
+        get => _disposed ? -1 : _player.Spu;
         set => _player.SetSpu(value);
     }
 
     public void Dispose()
     {
         _disposed = true;
-        _nativeStartup.Stop();
+        foreach (var timer in new[] { _nativeStartup, _settle, _muteCheck, _decoderWatchEnd, _rateStep, _resumeWait, _stereoHold }) timer.Stop();
         StopDiscovery();
         var player = _player;
         var media = _media;
@@ -1913,6 +2054,95 @@ public sealed partial class PlayerService : IDisposable
         Surface.SetVisibleSize((int)t.Data.Video.Width, (int)t.Data.Video.Height);
     }
 
+    /// <summary>The kinds of video the graphics card was seen decoding on this computer (<see cref="VideoColorInfo.Kind"/>), kept in the settings.</summary>
+    public List<string> HardwareKinds { get; set; } = [];
+
+    private readonly DispatcherTimer _oneThreadCheck = new() { Interval = TimeSpan.FromMilliseconds(400) };
+
+    /// <summary>
+    /// libVLC reserves pictures in graphics memory for every decoder thread, also when the graphics card decodes and the
+    /// threads have nothing to do. With one thread a 4K HDR film took 519 MB instead of 1829, 1080p 394 instead of 558,
+    /// and the first picture came 30 to 65 ms sooner (16 threads, 3 runs each, 2027-01-01). The processor does need its
+    /// threads, so this is only for a kind of video the card decoded before.
+    /// </summary>
+    private void UseOneThread(Media media, string path)
+    {
+        if (!_hardwareActive || MediaOptions.Any(o => o.StartsWith(":avcodec-threads=", StringComparison.Ordinal))) return;
+        if (VideoColor.Known(path) is not { } video || !HardwareKinds.Contains(video.Kind)) return;
+        media.AddOption(":avcodec-threads=1");
+        _oneThreadCheck.Start();
+    }
+
+    // Pictures, but no word of a hardware decoder: another graphics card or driver than before. Opens again with all threads.
+    private void OnOneThreadCheck()
+    {
+        if (_hardwareDecoder != null || _disposed) { _oneThreadCheck.Stop(); return; }
+        if (_media is not { } media || media.Statistics.DecodedVideo == 0 || Current is not { } path) return;
+        _oneThreadCheck.Stop();
+        if (VideoColor.Known(path) is { } video) HardwareKinds.Remove(video.Kind);
+        Diagnostics.Note("one decoder thread, but the processor decodes: opening again");
+        Reload();
+    }
+
+    /// <summary>The kinds of video the graphics card left to the processor although it was asked; kept in the settings.</summary>
+    public List<string> ProcessorKinds { get; set; } = [];
+
+    // How much work the processor is spared for a video it can't keep up with, until the app closes: 1 no deblocking of
+    // pictures nothing else is made from, 2 none at all. Not kept in the settings: the computer may just have been busy.
+    private readonly Dictionary<string, int> _lighter = [];
+    private readonly DispatcherTimer _keepUp = new() { Interval = TimeSpan.FromSeconds(1) };
+    private (long At, int Shown, int Lost) _keepUpFrom;
+    private int _behind;
+
+    private string? Load(string path) => VideoColor.Known(path) is { Kind.Length: > 0 } v ? $"{v.Kind} {Math.Round(FrameRates.GetValueOrDefault(path))}" : null;
+
+    /// <summary>
+    /// 4K30 H.264 on two processor threads: 17.6 pictures a second with libVLC's hurry-up switched off, 20.2 with it, 28.2
+    /// without deblocking the pictures no other is made from, 29.8 without any (2027-01-01).
+    /// </summary>
+    private void LightenDecoding(Media media, string path)
+    {
+        _keepUpFrom = default;
+        _behind = 0;
+        if (SystemFeatures.NativeVideo) _keepUp.Start();
+        if (Load(path) is { } load && _lighter.TryGetValue(load, out int step) && !MediaOptions.Any(o => o.StartsWith(":avcodec-skiploopfilter=", StringComparison.Ordinal)))
+            media.AddOption(":avcodec-skiploopfilter=" + (step == 1 ? 1 : 4));
+    }
+
+    // Once a second: does the processor, if it is the one decoding, keep up with the video?
+    private void OnKeepUp()
+    {
+        if (State is PlaybackState.Idle or PlaybackState.Ended or PlaybackState.Error || _disposed) { _keepUp.Stop(); return; }
+        long now = Environment.TickCount64;
+        if (_hardwareDecoder != null || Current is not { } path || _media?.Statistics is not { } s) { _keepUp.Stop(); return; }
+        var from = _keepUpFrom;
+        _keepUpFrom = (now, s.DisplayedPictures, s.LostPictures);
+        if (!NativeOutput || State != PlaybackState.Playing || _settling || s.DecodedVideo == 0 || now - ItemOpenedTick < 1500 || now - LastSeekTick < 1500)
+        {
+            _keepUpFrom = default;
+            _behind = 0;
+            return;
+        }
+        if (_hardwareActive && VideoColor.Known(path) is { Kind.Length: > 0 } video && !ProcessorKinds.Contains(video.Kind))
+        {
+            Diagnostics.Note("the graphics card was asked, the processor decodes: " + video.Kind);
+            ProcessorKinds.Add(video.Kind);
+            HardwareKinds.Remove(video.Kind);
+        }
+        double rate = FrameRates.GetValueOrDefault(path);
+        if (from.At == 0 || rate <= 0 || _player.Rate > 1.01f) return;
+        double due = rate * (now - from.At) / 1000 * _player.Rate;
+        int shown = s.DisplayedPictures - from.Shown, lost = s.LostPictures - from.Lost;
+        bool behind = shown < due * .9 && lost > due * .02;
+        _behind = behind ? _behind + (shown < due * .7 ? 2 : 1) : Math.Max(0, _behind - 1);
+        if (_behind < 3 || Load(path) is not { } load) return;
+        int step = _lighter.GetValueOrDefault(load);
+        if (step >= 2) { _keepUp.Stop(); return; }
+        _lighter[load] = step + 1;
+        Diagnostics.Note(FormattableString.Invariant($"the processor is behind ({shown} of {due:0} pictures): lighter decoding, step {step + 1}"));
+        Reload();
+    }
+
     /// <summary>Starts or stops reading libVLC's log for this item's decoder report (UI thread only).</summary>
     private void WatchDecoder(bool on)
     {
@@ -1959,7 +2189,21 @@ public sealed partial class PlayerService : IDisposable
         var m = e.Message;
         if (!m.StartsWith("Using ", StringComparison.Ordinal) || !m.EndsWith(" for hardware decoding", StringComparison.Ordinal)) return;
         _hardwareDecoder = m[6..^22];
-        Post(() => WatchDecoder(false));
+        int generation = _generation;
+        Post(() =>
+        {
+            WatchDecoder(false);
+            // The details of the file may still be being read.
+            if (generation == _generation)
+                VideoColor.Read(Current)?.ContinueWith(read =>
+                {
+                    if (read.Result is { Kind.Length: > 0 } video) Post(() =>
+                    {
+                        if (!HardwareKinds.Contains(video.Kind)) HardwareKinds.Add(video.Kind);
+                        ProcessorKinds.Remove(video.Kind);
+                    });
+                }, TaskContinuationOptions.OnlyOnRanToCompletion);
+        });
     }
 
     private void SetState(PlaybackState state)
@@ -1969,7 +2213,7 @@ public sealed partial class PlayerService : IDisposable
         StateChanged?.Invoke(this, state);
     }
 
-    private void Post(Action a) => _ui.BeginInvoke(a);
+    private void Post(Action a) => _ui.BeginInvoke(() => { if (!_disposed) a(); });
 
     public static IEnumerable<string> MediaInFolder(string folder) => MediaInFolder(folder, false);
 

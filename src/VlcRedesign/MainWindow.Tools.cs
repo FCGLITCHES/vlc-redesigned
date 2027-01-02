@@ -86,6 +86,7 @@ public partial class MainWindow
         if (_recording) { EndRecording(reload: true); return; }
         var source = _player.Current;
         if (source == null) { ShowOsd("Nothing to record"); return; }
+        Usage.Count("record");
 
         var folder = _settings.General.Get("recording.folder");
         if (string.IsNullOrWhiteSpace(folder)) folder = SystemFeatures.Folder(Environment.SpecialFolder.MyVideos);
@@ -214,7 +215,11 @@ public partial class MainWindow
 
     // ---------------------------------------------------------------- capture, convert, stream
 
-    private void ShowConvert(IReadOnlyList<string> files) => ConvertDialog.Show(this, _settings, files);
+    private void ShowConvert(IReadOnlyList<string> files)
+    {
+        Usage.Count("convert");
+        ConvertDialog.Show(this, _settings, files);
+    }
 
     private void ShowStreamOut(string path)
     {
@@ -289,6 +294,7 @@ public partial class MainWindow
     {
         if (name != _settings.Profile)
         {
+            Usage.Count("profile");
             _settings.ProfileData[_settings.Profile] = JsonSerializer.Serialize(Snapshot());
             ProfileSnapshot? snap = null;
             if (_settings.ProfileData.TryGetValue(name, out var json))
@@ -434,7 +440,8 @@ public partial class MainWindow
         switch (action)
         {
             case "restart": _settings.Save(); RestartApp(); break;
-            case "update-check": _ = CheckForUpdates(quiet: false); break;
+            case "update-restart": RestartToUpdate(); break;
+            case "privacy-page": Links.Open(Usage.PrivacyPage); break;
             case "clear-history":
                 if (!Confirm("Clear history?", SystemFeatures.Words("Recently played items, saved playback positions and the taskbar's recent list will be cleared."), "Clear")) break;
                 ClearJumpList();

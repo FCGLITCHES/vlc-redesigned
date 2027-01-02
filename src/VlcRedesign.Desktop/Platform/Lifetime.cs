@@ -132,6 +132,8 @@ namespace VlcRedesign.Services
         public static bool Tray => false;
         public static bool OtherAudio => false;
         public static bool NativeVideo => false;
+        /// <summary>Only asked where libVLC draws by itself.</summary>
+        public static bool GraphicsCard => true;
         public static bool FFmpeg => Platform.FFmpegLoader.Available;
         public static bool RaisePriority => false;
 
@@ -192,10 +194,19 @@ namespace VlcRedesign.Services
             .Replace("Explorer", OperatingSystem.IsMacOS() ? "Finder" : "the file manager")
             .Replace("Windows", Name);
 
-        // Linux: a broken VA-API driver shows garbage or nothing, so it is a choice and not the default.
+        public static readonly bool WatchesPace = true;
+
+        // Linux: the app weighs VA-API against the processor for each film (PlayerService.Decoder.cs), when there is a card to
+        // ask. By name, because libVLC's own choice only knows the kind that draws into VLC's own window.
+        public static readonly string? CopyBackDecoder = OperatingSystem.IsLinux() && Directory.Exists("/dev/dri")
+            && Directory.EnumerateFileSystemEntries("/dev/dri", "renderD*").Any() ? "vaapi_drm" : null;
         public static readonly string HardwareDecoder = OperatingSystem.IsLinux() ? "none" : "any";
         public static readonly string[] HardwareChoices = OperatingSystem.IsLinux() ? ["Automatic", "VA-API", "VDPAU", "Off"] : ["Automatic", "Off"];
-        public static string? HardwareChoice(string choice) => choice switch { "VA-API" => "vaapi", "VDPAU" => "vdpau_avcodec", _ => null };
+        public static string? HardwareChoice(string choice) => choice switch { "VA-API" => "vaapi_drm", "VDPAU" => "vdpau_avcodec", _ => null };
+
+        // macOS: VideoToolbox is a decoder of its own in libVLC, which comes first and never looks at avcodec-hw. "Off", and the
+        // films that are decoded without it so that their subtitles can be drawn in, need FFmpeg's decoder asked for by name.
+        public static readonly string? SoftwareDecoding = OperatingSystem.IsMacOS() ? ":codec=avcodec,any" : null;
     }
 
     /// <summary>Another app's sound is not known here (see <see cref="SystemFeatures.OtherAudio"/>).</summary>

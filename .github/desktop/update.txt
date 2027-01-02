@@ -1,0 +1,30 @@
+# Updates: what About and the settings show at each step, then the update itself.
+wait 2500
+opendialog about
+wait 700
+vshot about-before
+closedialogs
+updatecheck
+opendialog about
+wait 700
+vshot about-out
+closedialogs
+updatecheck download
+opendialog about
+wait 700
+vshot about-ready
+closedialogs
+usagedialog
+wait 700
+vshot usage
+closedialogs
+settings general
+wait 900
+settingsshot settings-general
+settingsclose
+settings privacy
+wait 900
+settingsshot settings-privacy
+settingsclose
+updaterestart
+quit

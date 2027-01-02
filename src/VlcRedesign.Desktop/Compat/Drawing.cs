@@ -305,7 +305,8 @@ namespace System.Windows.Media.Imaging
             using var dc = CreateDrawingContext(false);
             if (v is DrawingVisual drawn) { drawn.Render(dc); return; }
             using var one = new Avalonia.Media.Imaging.RenderTargetBitmap(PixelSize, Dpi);
-            one.Render(v);
+            VlcRedesign.Controls.VideoSurface.Picturing++;
+            try { one.Render(v); } finally { VlcRedesign.Controls.VideoSurface.Picturing--; }
             dc.DrawImage(one, new Rect(one.Size));
         }
     }

@@ -44,6 +44,7 @@ import com.fcglitches.vlcredesign.AppViewModel
 import com.fcglitches.vlcredesign.R
 import com.fcglitches.vlcredesign.Route
 import com.fcglitches.vlcredesign.Tab
+import com.fcglitches.vlcredesign.Updater
 
 /** One name per place the viewer can be: a tab, a folder inside Videos, or a screen on top of either. */
 private fun screenName(vm: AppViewModel): String =
@@ -119,6 +120,7 @@ private fun Rail(vm: AppViewModel, selected: FocusRequester, onOpenFile: (() -> 
             val on = tab == vm.tab && route != Route.Search
             RailItem(tab.label, tab.icon(on), on, if (tab == vm.tab) Modifier.focusRequester(selected) else Modifier) { vm.selectTab(tab) }
         }
+        if (Updater.waiting) RailItem("Update", R.drawable.vlc_ui_refresh, on = route == Route.About) { if (route != Route.About) vm.navigate(Route.About) }
         RailItem("More", R.drawable.vlc_ui_more, on = false) { more = true }
     }
     if (more) MenuSheet(onDismiss = { more = false }, header = { Text("More", style = MaterialTheme.typography.titleLarge, color = Vlc.Fg) }) {

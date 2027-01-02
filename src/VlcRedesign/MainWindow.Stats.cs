@@ -276,7 +276,7 @@ public partial class MainWindow
             HasVideo = hasVideo,
             Resolution = hasVideo ? $"{g.SourceWidth} × {g.SourceHeight}" : null,
             Codec = track?.Codec,
-            Output = _player.NativeOutput ? "Native output · no CPU frame conversion" : hasVideo ? (g.OutputWidth != g.SourceWidth || g.OutputHeight != g.SourceHeight
+            Output = _player.NativeOutput ? SystemFeatures.GraphicsCard ? "Native output · no CPU frame conversion" : "Native output · drawn by the processor" : hasVideo ? (g.OutputWidth != g.SourceWidth || g.OutputHeight != g.SourceHeight
                 ? $"converted at {g.OutputWidth} × {g.OutputHeight} for display" : "converted at full size") : null,
             SourceFps = track is { FrameRate: > 0 } t ? t.FrameRate.ToString(t.FrameRate % 1 == 0 ? "0" : "0.##", Inv) : null,
             ShownFps = shownFps,
@@ -295,7 +295,7 @@ public partial class MainWindow
             Decoder = decoder,
             DecoderDetail = detail,
             DecoderKind = kind,
-            Renderer = _player.NativeOutput ? "VLC native · Direct3D 11" : RendererText(),
+            Renderer = _player.NativeOutput ? SystemFeatures.GraphicsCard ? "VLC native · Direct3D 11" : "VLC native · drawn by the processor" : RendererText(),
             CpuPercent = _cpu,
             Memory = PrivateBytes() is long bytes and > 0 ? $"{bytes / 1048576.0:0} MB" : null,
             HasAudio = hasAudio,
@@ -322,7 +322,7 @@ public partial class MainWindow
             string adapter = open > 0 ? hw[(open + 2)..].Split(',')[0].TrimEnd(')') : "adapter not reported";
             return ($"Hardware decode · {api}", $"{adapter} · reported by libVLC", DecoderKind.Hardware);
         }
-        if (!_player.HardwareRequested) return ("Software decode", "hardware decoding is off for this item", DecoderKind.Software);
+        if (!_player.HardwareRequested) return ("Software decode", SystemFeatures.GraphicsCard ? "hardware decoding is off for this item" : "this computer has no graphics card", DecoderKind.Software);
         // libVLC names the hardware decoder before the first picture; pictures without that report were decoded in software.
         if (hasVideo) return ("Software decode", "hardware was requested; libVLC reported no hardware decoder", DecoderKind.Software);
         return ("Decoder: checking", "waiting for libVLC's report", DecoderKind.Unknown);

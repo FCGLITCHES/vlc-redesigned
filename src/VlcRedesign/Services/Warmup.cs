@@ -77,6 +77,7 @@ internal static class Warmup
         }) { IsBackground = true, Name = "Warm-up" }.Start();
 
         new Thread(Controls.SvgIcon.Preload) { IsBackground = true, Name = "Icons" }.Start();
+        new Thread(() => Diagnostics.Mark(SystemFeatures.GraphicsCard ? "warm-up: graphics card" : "warm-up: no graphics card")) { IsBackground = true, Name = "Graphics card" }.Start();
         _primeGpu = path != null && Environment.GetEnvironmentVariable("VLC_REDESIGN_NO_GPU_PRIME") != "1";
 
         var wpf = new Thread(WarmWpf) { IsBackground = true, Name = "WPF warm-up" };
@@ -97,7 +98,7 @@ internal static class Warmup
     /// </summary>
     private static void StartGpuPrime()
     {
-        if (Interlocked.Exchange(ref _primeGpu, false))
+        if (Interlocked.Exchange(ref _primeGpu, false) && SystemFeatures.GraphicsCard)
             new Thread(PrimeGpu) { IsBackground = true, Name = "GPU warm-up" }.Start();
     }
 

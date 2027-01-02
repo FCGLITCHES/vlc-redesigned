@@ -592,6 +592,21 @@ public partial class MainWindow
                     await Task.Delay(600);
                     Diagnostics.Note($"opendialog {arg}: {OpenUiCounts()}");
                     break;
+                case "usagedialog":
+                    _ = Dispatcher.BeginInvoke(() => { Diagnostics.Note("telemetry turned off: " + UsageDialog.TurnedOff(this)); });
+                    await Task.Delay(600);
+                    break;
+                case "updatecheck":
+                    // updatecheck [download]: what About's buttons do, waited for.
+                    await Updater.Check(arg == "download");
+                    Diagnostics.Note($"updatecheck {arg}: {Updater.State} {Updater.Current} -> {Updater.Latest} as {Updater.Installed} {Updater.Problem}");
+                    break;
+                case "updaterestart":
+                    // The new version starts with the same script and has nothing newer to go to.
+                    if (Updater.State != UpdateState.Ready) break;
+                    RestartToUpdate();
+                    await Task.Delay(90000);
+                    break;
                 case "closedialogs":
                     foreach (var w in OwnedWindows.OfType<ThemedDialog>().ToList()) w.Close();
                     break;

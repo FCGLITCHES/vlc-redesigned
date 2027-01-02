@@ -18,13 +18,16 @@ internal sealed class FrameLayout
     public int DecodeRows, DecodeSize;      // NV12 rows allocated for the Y plane; bytes per decode buffer
     public int OutputRows;                  // BGRA rows allocated
     public bool Deep;                       // P010: two bytes a sample, the value in the upper ten bits
+    public bool Planar;                     // with Deep, I420_10L: U, then V, each at half width, and the value in the lower ten bits
+    public int VOffset => UvOffset + DecodePitch / 2 * (DecodeRows / 2);
     public bool TwoToOne => !Exact && SourceWidth == 2 * Width && SourceHeight == 2 * Height;
 
     /// <summary>
     /// The layout for a decoded size, scaled down (never up) to fit within maxWidth x maxHeight. Only the top-left
     /// visibleWidth x visibleHeight is converted (0 = all of it): decoders pad frames to their block size.
     /// </summary>
-    public static FrameLayout For(int codedW, int codedH, int maxWidth, int maxHeight, int visibleWidth = 0, int visibleHeight = 0, bool deep = false)
+    public static FrameLayout For(int codedW, int codedH, int maxWidth, int maxHeight, int visibleWidth = 0, int visibleHeight = 0, bool deep = false,
+        bool planar = false)
     {
         // Decoder layout: a full-size Y plane, then interleaved UV at half height.
         int decodePitch = Align(codedW, 32) * (deep ? 2 : 1), decodeRows = Align(codedH, 32);
@@ -50,7 +53,7 @@ internal sealed class FrameLayout
             UvOffset = decodePitch * decodeRows,
             // Slack past the end: the vector converter reads a 32-bit word at the last sampled column.
             DecodeSize = decodePitch * decodeRows * 3 / 2 + 64,
-            Width = dw, Height = dh, Pitch = Align(dw * 4, 32), OutputRows = Align(dh, 32), Exact = exact, Deep = deep,
+            Width = dw, Height = dh, Pitch = Align(dw * 4, 32), OutputRows = Align(dh, 32), Exact = exact, Deep = deep, Planar = planar,
             Columns = columns, Rows = rows,
         };
     }
@@ -63,6 +66,18 @@ internal sealed class FrameLayout
     }
 
     private static int Align(int v, int a) => (v + a - 1) / a * a;
+
+    /// <summary>The same picture with only its visible part in the buffer, eight bits a sample (see FrameConverter.Pack).</summary>
+    public FrameLayout Packed()
+    {
+        int pitch = Align(SourceWidth, 64);
+        return new FrameLayout
+        {
+            SourceWidth = SourceWidth, SourceHeight = SourceHeight, DecodePitch = pitch, DecodeRows = SourceHeight, UvOffset = pitch * SourceHeight,
+            DecodeSize = pitch * SourceHeight * 3 / 2 + 64,
+            Width = Width, Height = Height, Pitch = Pitch, OutputRows = OutputRows, Exact = Exact, Columns = Columns, Rows = Rows,
+        };
+    }
 }
 
 /// <summary>
@@ -73,7 +88,7 @@ internal sealed class FrameLayout
 internal sealed unsafe partial class FrameConverter : IDisposable
 {
     public const int MaxWorkers = 6;
-    private enum Phase { Convert, Luma, Effects }
+    private enum Phase { Convert, Luma, Effects, Pack }
 
     private readonly Thread[] _helpers;
     private readonly SemaphoreSlim _go = new(0);
@@ -107,20 +122,20 @@ internal sealed unsafe partial class FrameConverter : IDisposable
     /// <summary>
     /// Workers for a frame: one for small pictures, two for SD/HD, four from about 1.5 MP and six there with effects
     /// (4K60 at 2x, maximum effects: p99 5.4 ms with six, 5.9 with five, 6.6-7.1 with four; tmp/validation/
-    /// workers-04-app). Never more than half the logical processors, which leaves the decoder, audio and WPF room.
+    /// workers-04-app). Never more than half the logical processors (rounded up), which leaves the decoder, audio and WPF room.
     /// </summary>
     public static int WorkersFor(FrameLayout l, bool effects)
     {
         long pixels = (long)l.Width * l.Height;
         int wanted = pixels >= 1_500_000 ? (effects ? 6 : 4) : pixels >= 400_000 || effects ? 2 : 1;
-        return Math.Clamp(Environment.ProcessorCount / 2, 1, wanted);
+        return Math.Clamp((Environment.ProcessorCount + 1) / 2, 1, wanted);
     }
 
-    /// <summary>The fast path: AVX2 where available, grain folded into the conversion when it is the only effect.</summary>
+    /// <summary>The fast path: AVX2 where available, 128-bit vectors elsewhere, grain folded into the conversion when it is the only effect.</summary>
     public void Run(FrameLayout l, IntPtr decode, IntPtr output, IntPtr scratch, IntPtr luma, ColorTransform color,
         FrameEffects fx, uint seed)
     {
-        Prepare(l, decode, color, fx, seed, Avx2.IsSupported);
+        Prepare(l, decode, color, fx, seed, Avx2.IsSupported, !Avx2.IsSupported && Vector128.IsHardwareAccelerated);
         int workers = Workers > 0 ? Workers : WorkersFor(l, !fx.IsNone || _dovi != null);
         // Deband and sharpen read neighbouring pixels, so they need the whole converted frame first.
         bool neighbours = _sharpen > 0 || _radius > 0;
@@ -145,7 +160,7 @@ internal sealed unsafe partial class FrameConverter : IDisposable
     public void RunReference(FrameLayout l, IntPtr decode, IntPtr output, IntPtr scratch, IntPtr luma, ColorTransform color,
         FrameEffects fx, uint seed)
     {
-        Prepare(l, decode, color, fx, seed, vector: false);
+        Prepare(l, decode, color, fx, seed, vector: false, narrow: false);
         _fusedGrain = _fusedLuma = false;
         _target = (byte*)(fx.IsNone ? output : scratch);
         Dispatch(Phase.Convert, 1);
@@ -157,13 +172,14 @@ internal sealed unsafe partial class FrameConverter : IDisposable
         Dispatch(Phase.Effects, 1);
     }
 
-    private void Prepare(FrameLayout l, IntPtr decode, ColorTransform color, FrameEffects fx, uint seed, bool vector)
+    private void Prepare(FrameLayout l, IntPtr decode, ColorTransform color, FrameEffects fx, uint seed, bool vector, bool narrow)
     {
         _l = l;
         _decode = (byte*)decode;
         _color = color;
         _dovi = Dovi == null ? null : DoviTables.For(Dovi, color, _dovi);
         _vector = vector;
+        _narrow = narrow;
         _sharpen = (int)Math.Round(fx.Sharpen * 256);
         // Banding radius is in source pixels; the effect runs at output size.
         _radius = fx.BandingRadius >= 1 ? Math.Max(1, (int)Math.Round(fx.BandingRadius * l.Width / Math.Max(1, l.SourceWidth))) : 0;
@@ -215,7 +231,7 @@ internal sealed unsafe partial class FrameConverter : IDisposable
     {
         try
         {
-            int band, height = _l.Height;
+            int band, height = _phase == Phase.Pack ? _l.SourceHeight : _l.Height;
             while ((band = Interlocked.Increment(ref _nextBand) - 1) < _bandCount)
             {
                 int first = (int)((long)height * band / _bandCount), last = (int)((long)height * (band + 1) / _bandCount);
@@ -223,6 +239,7 @@ internal sealed unsafe partial class FrameConverter : IDisposable
                 {
                     case Phase.Convert: ConvertRows(first, last); break;
                     case Phase.Luma: LumaRows(first, last); break;
+                    case Phase.Pack: PackRows(first, last); break;
                     default: EffectRows(first, last); break;
                 }
             }
@@ -265,29 +282,43 @@ internal sealed unsafe partial class FrameConverter : IDisposable
         int pitch = l.DecodePitch, outPitch = l.Pitch, dw = l.Width;
         byte* yPlane = _decode, uvPlane = _decode + l.UvOffset;
         var color = _color;
-        bool exact = l.Exact, adjust = !color.IsNeutral, vector = _vector, twoToOne = vector && l.TwoToOne;
+        bool exact = l.Exact, adjust = !color.IsNeutral, vector = _vector, narrow = _narrow, twoToOne = l.TwoToOne;
         int chromaA = color.ChromaA, chromaB = color.ChromaB;
         var m = color.Matrix;
         int black = m.Black, gain = m.Gain, ub = m.UB, ug = m.UG, vg = m.VG, vr = m.VR;
         var k = new MatrixVectors(m);
+        var k128 = new MatrixVectors128(m);
         int* table = color.LumaTable;
         int[] rows = l.Rows;
         int chromaRows = Math.Max(1, l.SourceHeight >> 1), lastPair = Math.Max(0, dw - 2);
+        // Slack past the end, as the decode buffers have.
+        bool deep = l.Deep;
+        int stride = (l.SourceWidth + 127) & ~63;
+        fixed (byte* rowsOfEight = deep ? DeepBuffer(stride) : null)
         fixed (int* columns = l.Columns)
+        {
+            var eight = deep ? new DeepRows(l, _decode, rowsOfEight, stride, vector || narrow) : default;
             for (int y = first; y < last; y++)
             {
                 int sy = rows[y];
-                byte* y0 = yPlane + (nint)sy * pitch;
-                byte* y1 = exact ? y0 : y0 + pitch;
-                byte* uv = uvPlane + (nint)(sy >> 1) * pitch;
+                byte* y0 = deep ? eight.Luma(sy, 0) : yPlane + (nint)sy * pitch;
+                byte* y1 = exact ? y0 : deep ? eight.Luma(sy + 1, 1) : y0 + pitch;
+                byte* uv = deep ? eight.Chroma(sy >> 1) : uvPlane + (nint)(sy >> 1) * pitch;
                 // Full size: the colour samples (one per 2x2 block) are interpolated rather than repeated. Across,
                 // a sample sits on the even column and the odd column takes the mean of its two neighbours; down,
                 // it sits between two rows, so each row takes 3/4 of its own sample row and 1/4 of the next one over.
                 byte* uvB = uv;
                 if (exact)
-                    uvB = uvPlane + (nint)((sy & 1) == 0 ? Math.Max((sy >> 1) - 1, 0) : Math.Min((sy >> 1) + 1, chromaRows - 1)) * pitch;
+                {
+                    int other = (sy & 1) == 0 ? Math.Max((sy >> 1) - 1, 0) : Math.Min((sy >> 1) + 1, chromaRows - 1);
+                    uvB = deep ? eight.Chroma(other) : uvPlane + (nint)other * pitch;
+                }
                 byte* o = _target + (nint)y * outPitch;
-                int x = !vector ? 0
+                int x = narrow
+                        ? exact ? ConvertRowExact128(y0, uv, uvB, o, dw, table, chromaA, chromaB, adjust, in k128)
+                        : twoToOne ? ConvertRowTwoToOne128(y0, y1, uv, o, dw, table, chromaA, chromaB, adjust, in k128)
+                        : ConvertRowGather128(y0, y1, uv, o, columns, dw, table, chromaA, chromaB, adjust, in k128)
+                    : !vector ? 0
                     : exact ? ConvertRowExact(y0, uv, uvB, o, dw, table, chromaA, chromaB, adjust, in k)
                     : twoToOne ? ConvertRowTwoToOne(y0, y1, uv, o, dw, table, chromaA, chromaB, adjust, in k)
                     : ConvertRowGather(y0, y1, uv, o, columns, dw, table, chromaA, chromaB, adjust, in k);
@@ -335,6 +366,7 @@ internal sealed unsafe partial class FrameConverter : IDisposable
                 if (_fusedGrain) GrainRow(o, y);
                 if (_fusedLuma) LumaRow(o, y);
             }
+        }
     }
 
     // 2:1 downscale (4K to 1080p): 16 output pixels per step from contiguous loads. Each luma sample is the average of
@@ -484,6 +516,7 @@ internal sealed unsafe partial class FrameConverter : IDisposable
                 Avx.Store((int*)(o + 4 * x), AddClamp(Avx.LoadVector256((int*)(o + 4 * x)), delta));
             }
         }
+        else if (_narrow) x = GrainRow128(o, grainRow, width, grain, gx);
         for (; x < width; x++)
         {
             int delta = (grain * grainRow[(x + gx) & NoiseMask]) >> 8;
@@ -514,6 +547,7 @@ internal sealed unsafe partial class FrameConverter : IDisposable
                 var b = Vector256.Narrow(Luma8(row + 4 * x + 64).AsUInt32(), Luma8(row + 4 * x + 96).AsUInt32());
                 Vector256.Store(Vector256.Narrow(a, b), lr + x);
             }
+        else if (_narrow) x = LumaRow128(row, lr, width);
         for (; x < width; x++)
         {
             byte* p = row + x * 4;
@@ -552,11 +586,12 @@ internal sealed unsafe partial class FrameConverter : IDisposable
             sbyte* grainRow = NoiseTable + ((y + _gy) & NoiseMask) * NoiseStride;
             sbyte* distRow = NoiseTable + ((y + _dy) & NoiseMask) * NoiseStride;
             int x = 0;
-            if (_vector && width >= 24)
+            if ((_vector || _narrow) && width >= 24)
             {
                 // The first and last pixels (whose sharpen neighbours fall outside the row) are done one at a time.
                 EffectPixel(row, o, lu, lc, ld, grainRow, distRow, 0, y);
-                x = EffectsVector(row, o, lu, lc, ld, grainRow, distRow, 1, width - 1, y);
+                x = _narrow ? EffectsVector128(row, o, lu, lc, ld, grainRow, distRow, 1, width - 1, y)
+                    : EffectsVector(row, o, lu, lc, ld, grainRow, distRow, 1, width - 1, y);
             }
             for (; x < width; x++) EffectPixel(row, o, lu, lc, ld, grainRow, distRow, x, y);
         }

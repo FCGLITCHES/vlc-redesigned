@@ -99,6 +99,7 @@ public partial class MainWindow
     /// <summary>Starts (or replaces) a timed countdown of real time.</summary>
     private void StartSleep(TimeSpan length)
     {
+        Usage.Count("sleep-timer");
         _player.StopAfterCurrent = false;
         _sleep.StartTimed(length);
         ArmSleepExpiry();

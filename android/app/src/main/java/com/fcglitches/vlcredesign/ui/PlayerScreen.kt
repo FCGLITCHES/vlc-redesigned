@@ -13,11 +13,15 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.LayoutInflater
+import android.view.PixelCopy
+import android.view.SurfaceView
 import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -69,6 +73,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -125,6 +130,7 @@ import com.fcglitches.vlcredesign.AppViewModel
 import com.fcglitches.vlcredesign.MainActivity
 import com.fcglitches.vlcredesign.R
 import com.fcglitches.vlcredesign.Settings
+import com.fcglitches.vlcredesign.Usage
 import com.fcglitches.vlcredesign.library.Thumbnails
 import com.fcglitches.vlcredesign.library.rememberThumbnail
 import com.fcglitches.vlcredesign.playback.PlaybackService
@@ -179,7 +185,7 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
     val tabs = if (ps.isVideo) VIDEO_TABS else AUDIO_TABS
 
     LaunchedEffect(ps.isVideo) { if (panel != null && panel !in tabs) panel = PanelTab.Playback }
-    val openPanel: (PanelTab) -> Unit = { panel = it; lastPanel = it; poke++ }
+    val openPanel: (PanelTab) -> Unit = { panel = it; lastPanel = it; poke++; Usage.count("panel." + it.name.lowercase()) }
 
     BackHandler {
         when {
@@ -241,11 +247,13 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
         }
     }
     val snapshot: () -> Unit = {
-        val bitmap = (playerView?.videoSurfaceView as? TextureView)?.bitmap
-        if (bitmap == null) toast.show("No picture to capture yet")
-        else scope.launch {
-            val saved = withContext(Dispatchers.IO) { saveSnapshot(context, bitmap) }
-            toast.show(if (saved) "Snapshot saved to Pictures/VLC" else "Couldn't save the snapshot")
+        Usage.count("snapshot")
+        capture(playerView) { bitmap ->
+            if (bitmap == null) toast.show("No picture to capture yet")
+            else scope.launch {
+                val saved = withContext(Dispatchers.IO) { saveSnapshot(context, bitmap) }
+                toast.show(if (saved) "Snapshot saved to Pictures/VLC" else "Couldn't save the snapshot")
+            }
         }
     }
     val enterPip: () -> Unit = { (activity as? MainActivity)?.enterPip() }
@@ -355,7 +363,7 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
                             onPanel = togglePanel,
                             onTogglePanel = { if (panel != null) panel = null else openPanel(lastPanel) },
                             onPip = enterPip,
-                            onLock = { locked = true; panel = null; toast.show("Screen locked") },
+                            onLock = { Usage.count("lock"); locked = true; panel = null; toast.show("Screen locked") },
                             onInteract = { poke++ },
                             onControlsTop = { controlsTop = it },
                             remote = remote,
@@ -395,8 +403,10 @@ fun PlayerScreen(vm: AppViewModel, onClose: () -> Unit) {
 // ---- Picture --------------------------------------------------------------------------------
 
 /**
- * The TextureView-backed PlayerView with the Video panel applied: zoom or a forced aspect, flips and quarter
- * turns (laid out with swapped sides so a turned picture still fills the box), and the colour matrix as a layer paint.
+ * The PlayerView with the Video panel applied: zoom or a forced aspect, flips and quarter turns (laid out with
+ * swapped sides so a turned picture still fills the box), and the colour matrix as a layer paint. The film goes straight
+ * to the screen (SurfaceView), which costs the least and keeps HDR; only a turned, flipped or recoloured picture is
+ * drawn by the app (TextureView).
  */
 @Composable
 private fun VideoSurface(
@@ -421,32 +431,36 @@ private fun VideoSurface(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            AndroidView(
-                factory = { ctx ->
-                    (LayoutInflater.from(ctx).inflate(R.layout.player_view, null) as PlayerView).also {
-                        it.player = controller
-                        it.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> placeCaptions(v as PlayerView, v.tag as? Float) }
-                        onView(it)
-                    }
-                },
-                update = { v ->
-                    if (v.player !== controller) v.player = controller
-                    v.resizeMode = if (ratio > 0f) AspectRatioFrameLayout.RESIZE_MODE_FILL else when (adjust.zoom) {
-                        1 -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                        2 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-                        else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    }
-                    styleSubtitles(v, settings)
-                    // Turned or upside-down pictures keep their captions where the file puts them.
-                    v.tag = captionLine.takeIf { adjust.rotation == 0 && adjust.flip != 2 }
-                    placeCaptions(v, v.tag as? Float)
-                    (v.videoSurfaceView as? TextureView)?.setLayerPaint(
-                        if (adjust.colorNeutral) null else Paint().apply { colorFilter = ColorMatrixColorFilter(adjust.colorMatrix()) }
-                    )
-                },
-                onRelease = { it.player = null },
-                modifier = if (ratio > 0f) Modifier.aspectRatio(ratio) else Modifier.fillMaxSize(),
-            )
+            val drawn = adjust.rotation != 0 || adjust.flip != 0 || !adjust.colorNeutral
+            key(drawn) {
+                AndroidView(
+                    factory = { ctx ->
+                        (LayoutInflater.from(ctx).inflate(if (drawn) R.layout.player_view_drawn else R.layout.player_view, null) as PlayerView).also {
+                            if (!drawn) it.setEnableComposeSurfaceSyncWorkaround(true)
+                            it.player = controller
+                            it.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> placeCaptions(v as PlayerView, v.tag as? Float) }
+                            onView(it)
+                        }
+                    },
+                    update = { v ->
+                        if (v.player !== controller) v.player = controller
+                        v.resizeMode = if (ratio > 0f) AspectRatioFrameLayout.RESIZE_MODE_FILL else when (adjust.zoom) {
+                            1 -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                            2 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        }
+                        styleSubtitles(v, settings)
+                        // Turned or upside-down pictures keep their captions where the file puts them.
+                        v.tag = captionLine.takeIf { adjust.rotation == 0 && adjust.flip != 2 }
+                        placeCaptions(v, v.tag as? Float)
+                        (v.videoSurfaceView as? TextureView)?.setLayerPaint(
+                            if (adjust.colorNeutral) null else Paint().apply { colorFilter = ColorMatrixColorFilter(adjust.colorMatrix()) }
+                        )
+                    },
+                    onRelease = { it.player = null },
+                    modifier = if (ratio > 0f) Modifier.aspectRatio(ratio) else Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 }
@@ -520,6 +534,23 @@ private fun displayName(context: Context, uri: Uri): String? =
     }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/')
 
 @Suppress("DEPRECATION")
+/** The picture on the screen now, in the film's own size. Null when there is none. */
+private fun capture(view: PlayerView?, done: (Bitmap?) -> Unit) {
+    val surface = view?.videoSurfaceView ?: return done(null)
+    val film = view.player?.videoSize
+    val width = film?.let { (it.width * it.pixelWidthHeightRatio).roundToInt() }?.takeIf { it > 0 } ?: surface.width
+    val height = film?.height?.takeIf { it > 0 } ?: surface.height
+    if (width <= 0 || height <= 0) return done(null)
+    when (surface) {
+        is TextureView -> done(if (surface.isAvailable) surface.getBitmap(width, height) else null)
+        is SurfaceView -> runCatching {
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            PixelCopy.request(surface, bitmap, { done(bitmap.takeIf { _ -> it == PixelCopy.SUCCESS }) }, Handler(Looper.getMainLooper()))
+        }.onFailure { done(null) }
+        else -> done(null)
+    }
+}
+
 private fun saveSnapshot(context: Context, bitmap: Bitmap): Boolean {
     val name = "vlcsnap-" + SimpleDateFormat("yyyy-MM-dd-HHmmss", Locale.US).format(Date()) + ".png"
     val resolver = context.contentResolver

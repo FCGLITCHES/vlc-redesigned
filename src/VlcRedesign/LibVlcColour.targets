@@ -1,0 +1,125 @@
+<Project>
+  <!-- Four corrections to the Direct3D 11 output of libVLC 3, made in the copy that ships. Measured 2027-01-01 with a chart of
+       24 known HDR10 colours (mean dE ITP).
+
+       1. BT.2020 video (HDR, UHD) becomes RGB with two wrong numbers in the row for green: -0.127007 and -0.440988 where
+          BT.2020 asks for -0.187326 and -0.650424. Greens came out 12 to 19 % too dark and reds slightly orange.
+          On an HDR screen: 5.6 before, 1.9 after.
+       2. HDR on an SDR screen: the output squeezes red, green and blue each on its own (Hable), which makes colours pale and
+          the picture dark. Its shader is text that is compiled when a video opens, so the function is replaced: one gain for
+          all three, from the strongest, unchanged up to 45 % of white (203 nits) and then rolled off up to 1100 nits. About
+          what FrameConverter.Dovi.cs does for Dolby Vision. 58.0 before, 40.9 after; most of what is left is light an SDR
+          screen doesn't have.
+
+       3. Video it can't draw itself (see src/libvlc-deepcolour) reaches it as RGB, which is full range, but when the file
+          says limited range it stretched that once more: black lower and white higher than they are. It leaves RGB alone now.
+
+       4. Video with full range (phones, webcams) was treated as limited range: too much contrast, and nothing left of the darkest
+          and brightest parts. The output knows the range but only used it for the screen's side. Now it marks such video (F), and
+          its values are brought to limited range before they become RGB, which is what the numbers that follow expect.
+
+       Everything must be there exactly once, so an update of libVLC that changes the file stops the build here. -->
+  <UsingTask TaskName="PatchD3D11Output" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true" />
+      <Target ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        byte[] d = File.ReadAllBytes(Source);
+        Func<float, float, byte[]> pair = (a, b) => { var r = new byte[8]; Buffer.BlockCopy(new[] { a, b }, 0, r, 0, 8); return r; };
+        Func<string, byte[]> text = s => Encoding.ASCII.GetBytes(s.Replace("\r", ""));
+        var changes = new[]
+        {
+            new[] { pair(-0.127007098661f, -0.440987687946f), pair(-0.187326104219f, -0.650424318506f) },
+            new[]
+            {
+                text(@"  /* see http://filmicworlds.com/blog/filmic-tonemapping-operators/ */
+  inline float4 hable(float4 x) {
+      const float A = 0.15, B = 0.50, C = 0.10, D = 0.20, E = 0.02, F = 0.30;
+      return ((x * (A*x + (C*B))+(D*E))/(x * (A*x + B) + (D*F))) - E/F;
+  }
+"),
+                text(@"  inline float4 hable(float4 x) {
+      const float K = 0.45, W = (5.5-K)/(1-K);
+      x /= 2.03;
+      float m = max(max(x.r, x.g), x.b), t = max(m-K, 0)/(1-K);
+      return x * min(1, min(m, K) + (1-K)*t*(1 + t/(W*W))/(1+t)) / max(m, 1e-5);
+  }
+"),
+            },
+            new[]
+            {
+                text(@"static const float4 HABLE_DIV = hable(11.2);
+rgb = hable(rgb * LuminanceScale) / HABLE_DIV;
+return rgb"),
+                text("return hable(rgb * LuminanceScale)"),
+            },
+            new[] { text("return clamp((rgb + %f) * %f, 0, 1)"), text("return rgb /* %f %f */") },
+            new[] { text("return clamp(rgb + %f * %f,%f,%f)"), text("return rgb\n#define F\n") },
+            new[]
+            {
+                text(@"    float4 sample;
+    
+    if (In.Texture.x > BoundaryX || In.Texture.y > BoundaryY) 
+        sample = sampleTexture( SamplerStates[1], In.Texture );
+    else
+        sample = sampleTexture( SamplerStates[0], In.Texture );
+    float4 rgba = max(mul(mul(sample, WhitePoint), Colorspace),0);"),
+                text(@"float3 t=In.Texture;float4 sample;if(t.x>BoundaryX||t.y>BoundaryY)sample=sampleTexture(SamplerStates[1],t);else sample=sampleTexture(SamplerStates[0],t);
+#ifdef F
+sample.yz=sample.yz*.8784+.061;sample.x=sample.x*.8588+.0627;
+#endif
+float4 rgba=max(mul(mul(sample,WhitePoint),Colorspace),0);"),
+            },
+            // Machine code, so only for x64: "dec edi" and a five byte nop instead of "cmp bpl,1" and "sbb edi,0".
+            new[] { new byte[] { 0x40, 0x80, 0xFD, 0x01, 0x83, 0xDF, 0x00, 0x85, 0xFF, 0x0F, 0x85 }, new byte[] { 0xFF, 0xCF, 0x0F, 0x1F, 0x44, 0x00, 0x00, 0x85, 0xFF, 0x0F, 0x85 } },
+        };
+        bool x64 = BitConverter.ToUInt16(d, BitConverter.ToInt32(d, 60) + 4) == 0x8664;
+        for (int n = 0; n < (x64 ? changes.Length : changes.Length - 1); n++)
+        {
+            byte[] from = changes[n][0], to = changes[n][1];
+            int at = -1, found = 0;
+            for (int i = 0; i + from.Length <= d.Length; i++)
+            {
+                int k = 0;
+                while (k < from.Length && d[i + k] == from[k]) k++;
+                if (k == from.Length) { at = i; found++; }
+            }
+            if (found != 1 || to.Length > from.Length)
+            {
+                Log.LogError("Correction " + (n + 1) + " of " + Source + ": found " + found + " times instead of once, or too long.");
+                return false;
+            }
+            for (int k = 0; k < from.Length; k++) d[at + k] = k < to.Length ? to[k] : (byte)' ';
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(Target));
+        File.WriteAllBytes(Target, d);
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="FixLibVlcColour" AfterTargets="CollectVlcFilesToCopyWindows">
+    <ItemGroup>
+      <_D3D11Output Include="@(Content)" Condition="'%(Filename)%(Extension)' == 'libdirect3d11_plugin.dll'" />
+    </ItemGroup>
+    <Error Condition="'@(_D3D11Output)' == ''" Text="libVLC's Direct3D 11 output is not where it was: LibVlcColour.targets has to be looked at." />
+    <PatchD3D11Output Source="%(_D3D11Output.FullPath)" Target="$(MSBuildProjectDirectory)\$(IntermediateOutputPath)%(_D3D11Output.Link)" />
+    <ItemGroup>
+      <Content Remove="@(_D3D11Output)" />
+      <Content Include="$(MSBuildProjectDirectory)\$(IntermediateOutputPath)%(_D3D11Output.Link)" Link="%(_D3D11Output.Link)" CopyToOutputDirectory="Always" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Our own converter for 4:2:2 and 4:4:4 video (camera .mov files, ProRes, screen recordings): source and build script are next to it. -->
+  <ItemGroup Condition="'$(VlcWindowsX64Enabled)' != 'false'">
+    <Content Include="$(MSBuildThisFileDirectory)..\libvlc-deepcolour\libdeepcolour_plugin.dll" Link="libvlc\win-x64\plugins\video_chroma\libdeepcolour_plugin.dll" CopyToOutputDirectory="PreserveNewest" />
+    <!-- And our own video output for computers without a graphics card. -->
+    <Content Include="$(MSBuildThisFileDirectory)..\libvlc-cpudraw\libcpudraw_plugin.dll" Link="libvlc\win-x64\plugins\video_output\libcpudraw_plugin.dll" CopyToOutputDirectory="PreserveNewest" />
+    <!-- And our own filter for the picture settings on the graphics card. -->
+    <Content Include="$(MSBuildThisFileDirectory)..\libvlc-cardadjust\libcardadjust_plugin.dll" Link="libvlc\win-x64\plugins\video_filter\libcardadjust_plugin.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

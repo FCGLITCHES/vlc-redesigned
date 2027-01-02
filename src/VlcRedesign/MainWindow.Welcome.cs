@@ -1,7 +1,4 @@
-using System.Diagnostics;
 using System.IO;
-using System.Net.Http;
-using System.Text.Json;
 using System.Windows;
 using System.Windows.Threading;
 using VlcRedesign.Controls;
@@ -9,19 +6,30 @@ using VlcRedesign.Services;
 
 namespace VlcRedesign;
 
-/// <summary>The first start's welcome, the theme's restart and the daily look for a new version.</summary>
+/// <summary>The first start's welcome, the word about telemetry, restarts and new versions.</summary>
 public partial class MainWindow
 {
     private void InitWelcome()
     {
+        FollowTelemetry();
         ContentRendered += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, async () =>
         {
-            // A first start that came with a file is for watching that file; the welcome waits for the next one.
+            if (_settings.Reopen is { Length: > 0 } playing)
+            {
+                _settings.Reopen = "";
+                _settings.Save();
+                if (_player.Current == null && File.Exists(playing)) OpenPaths([playing]);
+            }
+            // A first start that came with a file is for watching that file; the welcome waits for the next one, and telemetry for the welcome.
             if (_settings.FirstRun && _player.Current == null) ShowWelcome();
-            if (!G.Bool("general.updates") || DateTime.UtcNow - _settings.UpdateAsked < TimeSpan.FromDays(1)) return;
+            else if (!_settings.FirstRun && _player.Current == null) TellAboutTelemetry();
+            Updater.Tidy();
+            // A version fetched earlier is offered again at each start; GitHub is asked once a day.
+            if (!G.Bool("general.updates") || (!Updater.Waiting && DateTime.UtcNow - _settings.UpdateAsked < TimeSpan.FromDays(1))) return;
             await Task.Delay(8000);
             _settings.UpdateAsked = DateTime.UtcNow;
-            await CheckForUpdates(quiet: true);
+            await Updater.Check(download: true);
+            OfferUpdate();
         });
     }
 
@@ -29,9 +37,24 @@ public partial class MainWindow
     {
         WelcomeDialog.Show(this, _settings, video => { if (video) AddVideoFolder(); else AddMusicFolder(); });
         _settings.FirstRun = false;
+        _settings.TelemetryShown = true;
         _settings.Save();
+        FollowTelemetry();
         RenderLibrary();
         if (Tone.Wanted(G.Get("general.theme")) != Tone.Light) RestartApp();
+    }
+
+    /// <summary>Telemetry is on unless it was turned off, but nothing is counted or sent before the user was told about it.</summary>
+    private void FollowTelemetry() => Usage.Follow(G.Bool(Usage.Key) && _settings.TelemetryShown);
+
+    /// <summary>For those who had the app before it had telemetry, and never saw its switch in the welcome. Shown once.</summary>
+    private void TellAboutTelemetry()
+    {
+        if (!Usage.Available || App.ReopenWith != null || _settings.TelemetryShown) return;
+        if (UsageDialog.TurnedOff(this)) G.Set(Usage.Key, false);
+        _settings.TelemetryShown = true;
+        _settings.Save();
+        FollowTelemetry();
     }
 
     /// <summary>Closes the window and opens it again with what was playing (the theme is read once, at the start).</summary>
@@ -41,22 +64,21 @@ public partial class MainWindow
         Close();
     }
 
-    private async Task CheckForUpdates(bool quiet)
+    private async void RestartToUpdate()
     {
-        try
-        {
-            if (await UpdateCheck.Newer() is { } found)
-                ShowToast("ui-info", $"Version {found.Version} is out", $"You have {UpdateCheck.Current}.", "See what's new", () =>
-                {
-                    try { Process.Start(new ProcessStartInfo(found.Page) { UseShellExecute = true }); }
-                    catch (System.ComponentModel.Win32Exception) { }
-                });
-            else if (!quiet) ShowToast("ui-info", "You have the newest version", $"VLC Redesign {UpdateCheck.Current}");
-        }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or KeyNotFoundException or InvalidOperationException)
-        {
-            Diagnostics.Note("update check: " + ex.Message);
-            if (!quiet) ShowToast("ui-info", "Couldn't check for a new version", "GitHub didn't answer. Try again later.");
-        }
+        if (!await Updater.Prepare()) return;
+        Usage.Count("update");
+        _settings.Reopen = _player.Current is { } now && File.Exists(now) ? now : "";
+        App.UpdateOnExit = true;
+        App.ReopenWith = "";
+        Close();
+    }
+
+    private void OfferUpdate()
+    {
+        if (Updater.State == UpdateState.Ready)
+            ShowToast("ui-info", $"Version {Updater.Latest} is ready", "It takes a moment, and opens what you're playing again.", "Restart to update", RestartToUpdate);
+        else if (Updater.State == UpdateState.Available)
+            ShowToast("ui-info", $"Version {Updater.Latest} is out", $"You have {Updater.Current}.", "Download", () => Links.Open(Updater.DownloadPage));
     }
 }

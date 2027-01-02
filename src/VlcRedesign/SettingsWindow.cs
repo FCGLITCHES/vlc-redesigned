@@ -216,6 +216,7 @@ public sealed class SettingsWindow : Window
     public void ShowPage(string page)
     {
         _current = _pages.FirstOrDefault(p => p.Id == page) ?? _pages[0];
+        Usage.Count("settings." + _current.Id);
         Rebuild(_current);
         _title.Text = _current.Title;
         _scroll.Content = _current.Panel;
@@ -236,6 +237,8 @@ public sealed class SettingsWindow : Window
     private void Commit(string key, string value)
     {
         G.Set(key, value);
+        if (key == Usage.Key) Usage.Follow(value == "true");
+        else if (GeneralPrefs.Defaults.ContainsKey(key)) Usage.Count("changed." + key);
         if (key == "subtitles.sizeunit")
         {
             // The size list switches between named sizes and pixel heights.
@@ -342,9 +345,9 @@ public sealed class SettingsWindow : Window
         Row("The new theme shows after a restart", ActionButton("Restart now", "restart", 120), info: false)
             .When(() => Tone.Wanted(G.Get("general.theme")) != Tone.Light);
         Row("Accent color", Swatches("general.accent"), info: false);
-        Section("New Versions");
-        Toggle("Look for a new version once a day", "general.updates", info: false);
-        Row($"This is version {UpdateCheck.Current}", ActionButton("Check now", "update-check", 120), info: false);
+        Section("Updates");
+        Toggle("Update automatically", "general.updates");
+        _target.Children.Add(UpdateLine.Build(() => ActionRequested?.Invoke("update-restart")));
         Section("Startup");
         Toggle("Show confirmation and error dialogs", "general.dialogs");
         Section("Diagnostics");
@@ -391,6 +394,9 @@ public sealed class SettingsWindow : Window
         Toggle("Remember the playback position", "privacy.resume");
         Input("Never remember items matching", "privacy.exclude");
         Row("Clear history now", ActionButton("Clear", "clear-history", 98));
+        Section("Telemetry");
+        Toggle("Send anonymous usage and errors", Usage.Key);
+        Row("What is sent", ActionButton("Read", "privacy-page", 98), info: false);
     }
 
     private void ControlsPage()
@@ -658,7 +664,9 @@ public sealed class SettingsWindow : Window
         ["Show VLC in the system tray"] = "Adds a VLC icon next to the clock, so you can control playback while the window is hidden.",
         ["Show a notification when the track changes"] = "Shows a Windows notification with the new title when the next item starts while VLC is minimised or hidden.",
         ["Show playback progress on the taskbar button"] = "Fills the VLC taskbar button with how far the current item has played.",
+        ["Update automatically"] = "Asks GitHub for a new version once a day and downloads it. It is put in place when you restart the app from the message, the menu or About.",
         // Privacy
+        ["Share anonymous usage and errors"] = "Sends which parts of the app you use and where errors happen, to show what to fix first. Never the names of your files, what you watch, links or searches.",
         ["Save recently played items"] = "Keeps a list of what you played, shown under Recent on the home screen and in the menu.",
         ["Remember the playback position"] = "Remembers where you stopped each file so it can continue from there next time.",
         ["Never remember items matching"] = "Files that never go into history. Separate entries with commas; a plain word matches anywhere in the name or path, and * and ? work as wildcards.",

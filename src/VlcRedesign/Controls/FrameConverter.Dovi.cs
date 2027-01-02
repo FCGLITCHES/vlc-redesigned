@@ -178,7 +178,8 @@ internal sealed unsafe partial class FrameConverter
             Reshape(d, 1, s0, s1, s2, v1, dw);
             Reshape(d, 2, s0, s1, s2, v2, dw);
             byte* o = _target + (nint)y * l.Pitch;
-            int x = _vector ? ColourVector(d, v0, v1, v2, (int*)o, dw, y) : 0;
+            int x = _vector ? ColourVector(d, v0, v1, v2, (int*)o, dw, y)
+                : _narrow ? ColourVector128(d, v0, v1, v2, (int*)o, dw, y) : 0;
             ColourScalar(d, v0, v1, v2, (int*)o, x, dw, y);
             if (_fusedGrain) GrainRow(o, y);
             if (_fusedLuma) LumaRow(o, y);
@@ -210,7 +211,9 @@ internal sealed unsafe partial class FrameConverter
             {
                 // Scaled down: the mean of a 2 x 2 block and the colour sample beside it, as for ordinary video.
                 byte* y1 = y0 + pitch;
-                int x = _vector && l.Deep && l.TwoToOne ? SampleHalf((ushort*)y0, (ushort*)y1, (uint*)uv, s0, s1, s2, dw) : 0;
+                int x = !l.Deep || !l.TwoToOne ? 0
+                    : _vector ? SampleHalf((ushort*)y0, (ushort*)y1, (uint*)uv, s0, s1, s2, dw)
+                    : _narrow ? SampleHalf128((ushort*)y0, (ushort*)y1, (uint*)uv, s0, s1, s2, dw) : 0;
                 for (; x < dw; x++)
                 {
                     int at = columns[x] * n;
@@ -224,7 +227,9 @@ internal sealed unsafe partial class FrameConverter
                 // Full size: colour interpolated between its samples, a quarter from the next row over.
                 int chromaRows = Math.Max(1, l.SourceHeight >> 1), lastPair = Math.Max(0, dw - 2);
                 byte* uvB = uvPlane + (nint)((sy & 1) == 0 ? Math.Max((sy >> 1) - 1, 0) : Math.Min((sy >> 1) + 1, chromaRows - 1)) * pitch;
-                int x = _vector && l.Deep ? SampleFull((ushort*)y0, (uint*)uv, (uint*)uvB, s0, s1, s2, dw) : 0;
+                int x = !l.Deep ? 0
+                    : _vector ? SampleFull((ushort*)y0, (uint*)uv, (uint*)uvB, s0, s1, s2, dw)
+                    : _narrow ? SampleFull128((ushort*)y0, (uint*)uv, (uint*)uvB, s0, s1, s2, dw) : 0;
                 for (; x < dw; x++)
                 {
                     int at = (x & ~1) * n;
@@ -298,6 +303,7 @@ internal sealed unsafe partial class FrameConverter
                     var s = Avx.ConvertToVector256Single(Avx.LoadVector256(own + x));
                     Avx.Store(o + x, Clip((Vector256.Create(q[2]) * s + Vector256.Create(q[1])) * s + Vector256.Create(q[0]), 0, 1));
                 }
+            else if (_narrow) x = ReshapePoly128(q[0], q[1], q[2], own, o, dw);
             for (; x < dw; x++) o[x] = Clip((q[2] * own[x] + q[1]) * own[x] + q[0], 0, 1);
             return;
         }
@@ -340,6 +346,7 @@ internal sealed unsafe partial class FrameConverter
                     }
                     Avx.Store(o + x, Clip(r, 0, 1));
                 }
+            else if (_narrow) x = ReshapeMmr128(k, terms, low, high, scale, s0, s1, s2, o, dw);
             for (; x < dw; x++)
             {
                 float a = Clip(s0[x] * scale, low[0], high[0]), b = Clip(s1[x] * scale, low[1], high[1]), e = Clip(s2[x] * scale, low[2], high[2]);

@@ -186,6 +186,7 @@ public partial class MainWindow
         var origin = Avalonia.VisualExtensions.PointToScreen(window, default);
         var size = PixelSize.FromSize(window.ClientSize, scale);
         using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
+        Controls.VideoSurface.Picturing++;
         using (var dc = bitmap.CreateDrawingContext())
         {
             foreach (var top in Surfaces().Reverse().OrderBy(t => t == window ? 0 : 1))
@@ -200,6 +201,7 @@ public partial class MainWindow
                 }
             }
         }
+        Controls.VideoSurface.Picturing--;
         var pixels = new int[size.Width * size.Height];
         ((Bitmap)bitmap).CopyPixels(pixels, size.Width * 4, 0);
         var colours = new HashSet<int>();

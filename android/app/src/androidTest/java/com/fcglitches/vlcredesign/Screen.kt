@@ -87,6 +87,8 @@ class Screen {
         shell("am start -W -n $APP/.MainActivity")
         allowMedia()
         need(By.pkg(APP))
+        // Asked once, from the second start on. Back is a no.
+        if (find(By.text("Don't share"), 1_200) != null) device.pressBack()
     }
 
     /** Answers Android's own permission questions, if they are asked. */

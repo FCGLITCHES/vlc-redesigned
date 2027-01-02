@@ -734,6 +734,7 @@ public partial class MainWindow
 
     private void TogglePip()
     {
+        Usage.Count("picture-in-picture");
         if (_pip) ExitPip();
         else EnterPip();
     }

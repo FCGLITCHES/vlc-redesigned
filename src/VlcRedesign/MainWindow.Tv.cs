@@ -139,6 +139,7 @@ public partial class MainWindow
     private void AddTvSource()
     {
         if (TvSourceDialog.Ask(this) is not { } source) return;
+        Usage.Count("tv-list-added");
         _settings.Library.TvSources.Add(source);
         _settings.Save();
         LoadTv();
@@ -429,6 +430,7 @@ public partial class MainWindow
     private bool ZapChannel(int step)
     {
         if (CurrentChannel is not { } now) return false;
+        Usage.Count("tv-channel-change");
         var list = ShownChannels();
         if (list.IndexOf(now) < 0) list = _tv;
         int at = list.IndexOf(now);

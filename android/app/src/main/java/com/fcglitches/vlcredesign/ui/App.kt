@@ -64,6 +64,8 @@ import com.fcglitches.vlcredesign.AppViewModel
 import com.fcglitches.vlcredesign.R
 import com.fcglitches.vlcredesign.Route
 import com.fcglitches.vlcredesign.Tab
+import com.fcglitches.vlcredesign.Updater
+import com.fcglitches.vlcredesign.Usage
 import com.fcglitches.vlcredesign.hasFilePicker
 import kotlinx.coroutines.delay
 
@@ -110,6 +112,8 @@ fun App(vm: AppViewModel) {
             Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
         )
     }
+    val localNetwork = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.onLocalNetwork(it) }
+    LaunchedEffect(vm.afterLocalNetwork) { if (vm.afterLocalNetwork != null) localNetwork.launch(Manifest.permission.ACCESS_LOCAL_NETWORK) }
     val openDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -117,7 +121,7 @@ fun App(vm: AppViewModel) {
         }
     }
     val canOpenFile = !tv || remember { context.hasFilePicker() }
-    val openFile: (() -> Unit)? = if (!canOpenFile) null else { { openDocument.launch(arrayOf("video/*", "audio/*")) } }
+    val openFile: (() -> Unit)? = if (!canOpenFile) null else { { Usage.count("open-files"); openDocument.launch(arrayOf("video/*", "audio/*")) } }
     val allowAccess = {
         askedAt = SystemClock.elapsedRealtime()
         permissionLauncher.launch(mediaPermissions(tv))
@@ -176,7 +180,12 @@ fun App(vm: AppViewModel) {
         if (tv) TvShell(vm, hidden = vm.playerOpen && ps.hasMedia, onOpenFile = openFile, screen = screen)
         else Scaffold(
             containerColor = Vlc.Bg,
-            topBar = { Box(Modifier.leadsTo(page, FocusDirection.Down)) { TopBar(vm, onOpenFile = openFile) } },
+            topBar = { Box(Modifier.leadsTo(page, FocusDirection.Down)) {
+                Column {
+                    TopBar(vm, onOpenFile = openFile)
+                    if (Updater.waiting && vm.tab == Tab.Home && vm.stack.isEmpty()) UpdateStrip(vm)
+                }
+            } },
             bottomBar = {
                 Column(Modifier.leadsTo(page, FocusDirection.Up).background(Vlc.Surface)) {
                     AnimatedVisibility(ps.hasMedia && !vm.playerOpen) {
@@ -200,6 +209,8 @@ fun App(vm: AppViewModel) {
         vm.properties?.let { PropertiesSheet(vm, it) }
         vm.addToPlaylist?.let { AddToPlaylistDialog(vm, it) }
         if (vm.showStreamDialog) StreamDialog(vm)
+        vm.address?.let { AddressDialog(it) { vm.address = null } }
+        if (!vm.settings.telemetryShown && vm.hasPermission && !vm.playerOpen) TelemetryNotice(vm)
         AppToast(vm, Modifier.align(Alignment.BottomCenter))
     }
 }
@@ -220,6 +231,7 @@ private fun RouteScreen(vm: AppViewModel, route: Route, padding: PaddingValues) 
         Route.History -> HistoryScreen(vm, padding)
         Route.Search -> SearchScreen(vm, padding)
         Route.Settings -> SettingsScreen(vm, padding)
+        Route.About -> AboutScreen(vm, padding)
     }
 }
 
@@ -233,6 +245,7 @@ private fun routeTitle(vm: AppViewModel, route: Route): String = when (route) {
     Route.History -> "History"
     Route.Search -> "Search"
     Route.Settings -> "Settings"
+    Route.About -> "About"
 }
 
 @Composable
@@ -281,12 +294,21 @@ private fun TopBar(vm: AppViewModel, onOpenFile: (() -> Unit)?) {
 
 @Composable
 internal fun MoreRows(vm: AppViewModel, onOpenFile: (() -> Unit)?, close: () -> Unit) {
+    val context = LocalContext.current
+    val links = rememberLinks(vm)
+    if (Updater.waiting) MenuRow(
+        if (Updater.state == Updater.State.Available) "Download version ${Updater.version}" else "Update to ${Updater.version}",
+        { close(); vm.navigate(Route.About); if (Updater.state != Updater.State.Available) vm.controller?.pause(); Updater.go(context) },
+        R.drawable.vlc_menu_save,
+    )
     if (onOpenFile != null) MenuRow("Open file…", { close(); onOpenFile() }, R.drawable.vlc_menu_open_media)
-    MenuRow("Open network stream…", { close(); vm.showStreamDialog = true }, R.drawable.vlc_menu_streaming)
+    MenuRow("Open network stream…", { close(); Usage.count("network-stream"); vm.showStreamDialog = true }, R.drawable.vlc_menu_streaming)
     MenuRow("History", { close(); vm.navigate(Route.History) }, R.drawable.vlc_menu_recent)
     MenuRow("Favorites", { close(); vm.navigate(Route.Favorites) }, R.drawable.vlc_menu_favorite)
     MenuRow("Refresh library", { close(); vm.refreshLibrary(); vm.toast("Library refreshed") }, R.drawable.vlc_menu_refresh)
     MenuRow("Settings", { close(); vm.navigate(Route.Settings) }, R.drawable.vlc_menu_settings)
+    MenuRow("Donate", { close(); links("donate") }, R.drawable.vlc_menu_link)
+    MenuRow("About", { close(); vm.navigate(Route.About) }, R.drawable.vlc_menu_info)
 }
 
 /** The desktop sidebar as a bottom bar: its icons, orange when active. */

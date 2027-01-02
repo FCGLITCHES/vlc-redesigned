@@ -202,6 +202,7 @@ public partial class MainWindow
 
     private void OpenPanel(PanelKind kind, int tab)
     {
+        Usage.Count("panel." + kind.ToString().ToLowerInvariant() + (tab >= 0 ? "." + tab : ""));
         if (tab >= 0)
         {
             if (kind == PanelKind.Tracks) _tracksTab = tab;
@@ -1491,6 +1492,7 @@ public partial class MainWindow
 
     private void AddBookmark()
     {
+        Usage.Count("bookmark");
         if (_player.Current == null) return;
         var list = CurrentBookmarks();
         int k = list.Count + 1;

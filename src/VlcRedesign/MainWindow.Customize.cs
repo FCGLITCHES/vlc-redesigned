@@ -474,6 +474,7 @@ public partial class MainWindow
 
     private void ShowCustomize()
     {
+        Usage.Count("customize");
         if (_customizing) return;
         if (_pip) ExitPip();
         if (_fullscreen) ToggleFullscreen();

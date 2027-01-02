@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Packs a published player as a .deb and an AppImage. Both use the system's libVLC.
-#   pack-linux.sh VERSION PUBLISHED_FOLDER OUT_FOLDER [APPIMAGETOOL RUNTIME]
+# Packs a published player as a .deb, which uses the system's libVLC, and an AppImage, which brings its own.
+#   pack-linux.sh VERSION PUBLISHED_FOLDER OUT_FOLDER [APPIMAGETOOL RUNTIME LIBVLC_FOLDER]      (the last from bundle-libvlc.sh)
 set -euo pipefail
-version=$1; app=$(cd "$2" && pwd); mkdir -p "$3"; out=$(cd "$3" && pwd); tool=${4:-}; runtime=${5:-}
+version=$1; app=$(cd "$2" && pwd); mkdir -p "$3"; out=$(cd "$3" && pwd); tool=${4:-}; runtime=${5:-}; libvlc=${6:-}
 here=$(cd "$(dirname "$0")" && pwd); repo=$(cd "$here/../.." && pwd)
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 umask 022
@@ -34,7 +34,7 @@ Installed-Size: $(du -sk "$deb/usr" | cut -f1)
 Section: video
 Priority: optional
 Homepage: https://github.com/FCGLITCHES/vlc-redesigned
-Depends: libc6 (>= 2.31), libstdc++6, zlib1g, libvlc5 (>= 3.0.16), vlc-plugin-base, libx11-6, libice6, libsm6, libxcursor1, libxi6, libxrandr2, libfontconfig1, libicu78 | libicu77 | libicu76 | libicu74 | libicu72 | libicu71 | libicu70 | libicu67
+Depends: libc6 (>= 2.31), libstdc++6, zlib1g, libvlc5 (>= 3.0.16), vlc-plugin-base, vlc-plugin-video-output, libx11-6, libice6, libsm6, libxcursor1, libxi6, libxrandr2, libfontconfig1, libicu78 | libicu77 | libicu76 | libicu74 | libicu72 | libicu71 | libicu70 | libicu67
 Recommends: vlc-plugin-access-extra, xdg-utils, xdg-user-dirs
 Description: Media player with a redesigned interface, on libVLC
  Plays films, music, streams and live TV with libVLC, in the interface of the
@@ -43,7 +43,9 @@ END
 dpkg-deb --root-owner-group -Zxz --build "$deb" "$out/vlc-redesigned_${version}_amd64.deb"
 
 [ -n "$tool" ] || exit 0
+[ -d "$libvlc/plugins" ] || { echo "the AppImage needs libVLC: $libvlc"; exit 1; }
 dir="$work/AppDir"; tree "$dir"
+cp -a "$libvlc" "$dir/usr/lib/vlc-redesigned/libvlc"
 cp "$here/vlc-redesigned.desktop" "$here/vlc-redesigned.png" "$dir/"
 ln -s vlc-redesigned.png "$dir/.DirIcon"
 cat > "$dir/AppRun" <<'END'

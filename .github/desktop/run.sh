@@ -10,8 +10,10 @@ fi
 here=$(cd "$(dirname "$0")" && pwd)
 app=$(cd "$1" && pwd)/VlcRedesign; script=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 rm -rf "$3"; mkdir -p "$3/settings"; out=$(cd "$3" && pwd); shift 3
-cp "$here/settings.json" "$out/settings/settings.json"
-export VLC_REDESIGN_SETTINGS_DIR="$out/settings" VLC_REDESIGN_TRACE="$out" VLC_REDESIGN_SCRIPT="$script" VLC_REDESIGN_LIBVLCOPTS="--aout=adummy"
+cp "${SETTINGS:-$here/settings.json}" "$out/settings/settings.json"
+export VLC_REDESIGN_SETTINGS_DIR="$out/settings" VLC_REDESIGN_TRACE="$out" VLC_REDESIGN_SCRIPT="$script" 
+# REAL=1: the sound output the system has, or none.
+[ -n "${REAL:-}" ] || export VLC_REDESIGN_LIBVLCOPTS="--aout=adummy"
 export APP="$app" OUT="$out"
 [ -x "$app" ] || chmod +x "$app"
 
@@ -21,14 +23,20 @@ photo() { # the whole screen, where there is a program for it
 }
 play() {
   local limit=${LIMIT:-120}
-  "$APP" "$@" >"$OUT/output.txt" 2>&1 & local pid=$! waited=0
+  # OPEN=1 (Mac): by way of the system, as the Finder does. A program a script starts counts as less urgent there: its timers
+  # come tens of milliseconds late and the film loses pictures that nobody at a Mac would miss.
+  if [ -n "${OPEN:-}" ]; then
+    local vars=() v; for v in SETTINGS_DIR TRACE SCRIPT LIBVLCOPTS CARD_COLOURS; do v=VLC_REDESIGN_$v; [ -z "${!v:-}" ] || vars+=(--env "$v=${!v}"); done
+    open -n -W -a "${APP%/Contents/MacOS/*}" --stdout "$OUT/output.txt" --stderr "$OUT/errors.txt" "${vars[@]}" --args "$@" &
+  else "$APP" "$@" >"$OUT/output.txt" 2>&1 & fi
+  local pid=$! waited=0
   while kill -0 $pid 2>/dev/null; do
     sleep 0.25; waited=$((waited + 1))
     for s in "$OUT"/shot-*.png; do
-      local n; n=$(basename "$s"); n=${n#shot-}
+      local n=${s##*/shot-}   # no program for this: dozens a second would be started while the film plays
       [ -e "$s" ] && [ ! -e "$OUT/screen-$n" ] && photo "$OUT/screen-$n"
     done
-    if [ $waited -gt $((limit * 4)) ]; then echo "still running after $limit s: stopped"; kill -9 $pid; wait $pid 2>/dev/null; return 124; fi
+    if [ $waited -gt $((limit * 4)) ]; then echo "still running after $limit s: stopped"; [ -z "${OPEN:-}" ] || pkill -9 VlcRedesign; kill -9 $pid; wait $pid 2>/dev/null; return 124; fi
   done
   wait $pid
 }

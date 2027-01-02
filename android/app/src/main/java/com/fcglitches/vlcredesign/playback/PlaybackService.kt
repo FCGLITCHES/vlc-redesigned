@@ -18,6 +18,7 @@ import androidx.media3.session.MediaSessionService
 import com.fcglitches.vlcredesign.MainActivity
 import com.fcglitches.vlcredesign.R
 import com.fcglitches.vlcredesign.Settings
+import com.fcglitches.vlcredesign.Usage
 import com.fcglitches.vlcredesign.data.MediaRef
 import com.fcglitches.vlcredesign.data.UserData
 import com.fcglitches.vlcredesign.library.EXTRA_STREAM
@@ -55,6 +56,7 @@ class PlaybackService : MediaSessionService() {
         resume = ResumeStore(this)
         settings = Settings.get(this)
         userData = UserData.get(this)
+        Usage.follow(this, settings)
 
         val player = ExoPlayer.Builder(this)
             .setAudioAttributes(

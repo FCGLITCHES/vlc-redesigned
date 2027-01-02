@@ -19,7 +19,7 @@ namespace VlcRedesign.Controls;
 /// callback never copies or converts. Finished frames go to the UI through three output buffers. The lock only swaps
 /// indices, so a copy on the UI thread never holds up the decoder (which would stall audio as well).
 /// </summary>
-public sealed class VideoSurface : DrawnElement
+public sealed partial class VideoSurface : DrawnElement
 {
     public static readonly DependencyProperty CornerRadiusProperty = DependencyProperty.Register(
         nameof(CornerRadius), typeof(double), typeof(VideoSurface),
@@ -47,7 +47,12 @@ public sealed class VideoSurface : DrawnElement
     // video arrives every 16.7 ms), so a single "latest frame" slot would overwrite frames whenever two land between
     // ticks; the queue lets the following ticks catch up instead. It is bounded: past MaxPresentQueue frames behind,
     // the oldest is dropped and counted, so the picture never lags the audio by more than a few frames.
+#if DESKTOP_PORT
+    private const int MaxPresentQueue = 12;   // rides out a fifth of a second in which nothing can be drawn (a window changing size)
+#else
     private const int MaxPresentQueue = 3;
+#endif
+    private const int FastPresentQueue = MaxPresentQueue < 6 ? MaxPresentQueue : 6;
     private const int BufferCount = MaxPresentQueue + 3;   // the queue, the one being copied, the one being converted, one spare
     private readonly IntPtr[] _buffers = new IntPtr[BufferCount];
     private readonly long[] _bufferStamp = new long[BufferCount];   // when libVLC displayed the frame in each buffer
@@ -105,13 +110,32 @@ public sealed class VideoSurface : DrawnElement
     /// is held to 1920x1080 (the long side to 1920) when that size would not keep up: with sharpen, banding or
     /// grain on (they touch every output pixel several times), at a frame rate over the budget, or at an unknown one.
     /// </summary>
-    private static (int Width, int Height) OutputLimit(int width, int height, bool effects, double rate)
+    private (int Width, int Height) OutputLimit(int width, int height, bool effects, double rate)
     {
+        // Without a graphics card WPF stretches every picture on the processor, which cost more than the effects themselves
+        // (1080p60 sharpened showed 24 of 60 pictures a second, 2027-01-01): the converter aims at the size it is shown at.
+        if (_shownSize is { } shown) return shown;
         var display = DisplayLimit();
+#if DESKTOP_PORT
+        if (!effects && CardColours.FullDetail) return display; // the processor only copies
+#endif
         var (ow, oh) = FrameLayout.OutputSize(width, height, display.Width, display.Height);
         if (VideoRoute.AboveFullHd(ow, oh) && (effects || rate <= 0 || (double)ow * oh * rate > PixelRateBudget))
             return width >= height ? (1920, 1080) : (1080, 1920);
         return display;
+    }
+
+    // In screen pixels, as the film lies before it is turned; null with a graphics card, which stretches for nothing, and while zoomed.
+    private (int Width, int Height)? _shownSize;
+
+    private void NoteShownSize()
+    {
+#if !DESKTOP_PORT
+        if (SystemFeatures.GraphicsCard) return;
+        double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        int w = (int)Math.Round(ActualWidth * dpi), h = (int)Math.Round(ActualHeight * dpi);
+        _shownSize = Zoom > 0 || w < 64 || h < 64 ? null : Rotation % 180 == 0 ? (w, h) : (h, w);
+#endif
     }
 
     private static (int Width, int Height) DisplayLimit()
@@ -186,8 +210,13 @@ public sealed class VideoSurface : DrawnElement
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.Linear);
         _convertThread = new Thread(ConvertLoop) { IsBackground = true, Name = "Video convert", Priority = FrameConverter.WorkerPriority };
         _convertThread.Start();
+#if DESKTOP_PORT
+        Loaded += (_, _) => StartFilm();
+        Unloaded += (_, _) => StopFilm();
+#else
         Loaded += (_, _) => { Volatile.Write(ref _renderArmed, 1); HookRendering(); };
         Unloaded += (_, _) => { UnhookRendering(); Volatile.Write(ref _renderArmed, 0); };
+#endif
     }
 
     // The per-frame hook runs only while frames arrive: a permanent one makes WPF compose every vsync, even when
@@ -204,6 +233,7 @@ public sealed class VideoSurface : DrawnElement
             Dispatcher.BeginInvoke(DispatcherPriority.Render, HookRendering);
     }
 
+#if !DESKTOP_PORT   // Platform/VideoSurface.Film.cs
     private void HookRendering()
     {
         _idleRenderTicks = 0;
@@ -231,6 +261,7 @@ public sealed class VideoSurface : DrawnElement
         lock (_sync) waiting = _readyQueue.Count > 0;
         if (waiting) RequestRender();
     }
+#endif
 
     public double CornerRadius
     {
@@ -504,6 +535,9 @@ public sealed class VideoSurface : DrawnElement
     /// <summary>Drops the last frame (e.g. after Stop) so the frame goes back to the background.</summary>
     public void Clear()
     {
+#if DESKTOP_PORT
+        if (_holdNextClear) FillBitmap();
+#endif
         bool hold = _holdNextClear;
         _holdNextClear = false;
         if (!hold) _still = null;
@@ -577,6 +611,9 @@ public sealed class VideoSurface : DrawnElement
         _queue.CompleteAdding();
         _convertThread.Join(2000);
         _converter.Dispose();
+#if DESKTOP_PORT
+        _pictures?.Dispose();
+#endif
         lock (_convertLock)
         lock (_copyLock)
         lock (_sync) FreeBuffers();
@@ -585,6 +622,9 @@ public sealed class VideoSurface : DrawnElement
     /// <summary>Copies the current frame for snapshots / thumbnails.</summary>
     public BitmapSource? CaptureFrame()
     {
+#if DESKTOP_PORT
+        FillBitmap();
+#endif
         if (_bitmap == null) return null;
         var visible = Visible;
         if (visible == _pictureSize) return _bitmap.Clone();
@@ -604,8 +644,9 @@ public sealed class VideoSurface : DrawnElement
             var bounds = new Rect(0, 0, ActualWidth, ActualHeight);
             if (_nativeSize.Width > 0)
             {
-                double scale = Math.Min(bounds.Width / _nativeSize.Width, bounds.Height / _nativeSize.Height);
-                double width = _nativeSize.Width * scale, height = _nativeSize.Height * scale;
+                var film = Rotation % 180 == 0 ? _nativeSize : new Size(_nativeSize.Height, _nativeSize.Width);
+                double scale = Math.Min(bounds.Width / film.Width, bounds.Height / film.Height);
+                double width = film.Width * scale, height = film.Height * scale;
                 return new Rect((bounds.Width - width) / 2, (bounds.Height - height) / 2, width, height);
             }
             if (_bitmap == null || bounds.Width <= 0 || bounds.Height <= 0) return bounds;
@@ -638,19 +679,40 @@ public sealed class VideoSurface : DrawnElement
     {
         var bounds = new Rect(0, 0, ActualWidth, ActualHeight);
         if (bounds.Width <= 0 || bounds.Height <= 0) return;
+        NoteShownSize();
 
         double r = CornerRadius;
         if (r > 0) dc.PushClip(new RectangleGeometry(bounds, r, r));
         dc.DrawRectangle(Background, null, bounds);
 
+#if DESKTOP_PORT
+        if (PlaceFilm(bounds)) { }
+        else
+#endif
         if (_bitmap != null)
         {
             var visible = Visible;
             // The whole bitmap, including any padding past the visible picture (clipped below).
             double padX = _pictureSize.Width / visible.Width, padY = _pictureSize.Height / visible.Height;
             var (w, h, fw, fh, _) = PictureSize(bounds);
+            double left = bounds.Width / 2, top = bounds.Height / 2;
+            if (_shownSize != null)
+            {
+                // Made for this size: pixel on pixel, which WPF copies instead of stretching.
+                double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+                bool fits = Math.Abs(fw * padX * dpi - _bitmap.PixelWidth) < 2.5 && Math.Abs(fh * padY * dpi - _bitmap.PixelHeight) < 2.5;
+                RenderOptions.SetBitmapScalingMode(this, fits ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.Linear);
+                if (fits)
+                {
+                    w *= _bitmap.PixelWidth / dpi / (fw * padX); h *= _bitmap.PixelHeight / dpi / (fh * padY);
+                    fw = _bitmap.PixelWidth / dpi; fh = _bitmap.PixelHeight / dpi;
+                    padX = padY = 1;
+                    left = Math.Floor((left - fw / 2) * dpi) / dpi + fw / 2;
+                    top = Math.Floor((top - fh / 2) * dpi) / dpi + fh / 2;
+                }
+            }
 
-            dc.PushTransform(new TranslateTransform(bounds.Width / 2, bounds.Height / 2));
+            dc.PushTransform(new TranslateTransform(left, top));
             dc.PushTransform(new RotateTransform(Rotation));
             dc.PushTransform(new ScaleTransform(FlipHorizontal ? -1 : 1, FlipVertical ? -1 : 1));
             dc.PushClip(new RectangleGeometry(new Rect(-w / 2, -h / 2, w, h)));
@@ -665,6 +727,7 @@ public sealed class VideoSurface : DrawnElement
         if (r > 0) dc.Pop();
     }
 
+#if !DESKTOP_PORT
     private void OnRendering(object? sender, EventArgs e)
     {
         Diagnostics.Count(Counter.RenderTicks);
@@ -748,6 +811,7 @@ public sealed class VideoSurface : DrawnElement
             lock (_sync) _shown = -1;
         }
     }
+#endif
 
     // ---- frames from elsewhere: reverse playback (UI thread) ----
 
@@ -797,6 +861,9 @@ public sealed class VideoSurface : DrawnElement
             VideoSizeChanged?.Invoke(this, EventArgs.Empty);
         }
         _bitmap.WritePixels(new Int32Rect(0, 0, l.Width, l.Height), _externalOut, size, l.Pitch);
+#if DESKTOP_PORT
+        InvalidateVisual();
+#endif
         _externalPresented++;
     }
 
@@ -842,7 +909,14 @@ public sealed class VideoSurface : DrawnElement
             try
             {
                 byte* from = (byte*)_decodes[i];
-                for (int n = 0, size = l.DecodePitch * l.DecodeRows * 3 / 2; n < size; n++) copy[n] = from[2 * n + 1];
+                int samples = l.DecodePitch * l.DecodeRows;
+                if (_layout.Planar)
+                {
+                    ushort* y = (ushort*)from, u = (ushort*)(from + _layout.UvOffset), v = (ushort*)(from + _layout.VOffset);
+                    for (int n = 0; n < samples; n++) copy[n] = (byte)(y[n] >> 2);
+                    for (int n = 0; n < samples / 4; n++) (copy[samples + 2 * n], copy[samples + 2 * n + 1]) = ((byte)(u[n] >> 2), (byte)(v[n] >> 2));
+                }
+                else for (int n = 0, size = samples * 3 / 2; n < size; n++) copy[n] = from[2 * n + 1];
                 return read((IntPtr)copy, l);
             }
             finally { NativeMemory.Free(copy); }
@@ -881,8 +955,9 @@ public sealed class VideoSurface : DrawnElement
         (_formatWidth, _formatHeight) = PictureIn(ref width, ref height);
         byte* c = (byte*)chroma;
         string offered = new(new[] { (char)c[0], (char)c[1], (char)c[2], (char)c[3] });
-        // Hardware decoders offer an opaque surface (DX11, DX10, DXA9, DXA0); anything else was decoded in software.
-        bool softwareFrames = !(c[0] == (byte)'D' && c[1] == (byte)'X');
+        // Hardware decoders offer an opaque surface (DX11, DX10, DXA9, DXA0; VAOP, VAO0, VDV0 on Linux); anything else was
+        // decoded in software.
+        bool softwareFrames = offered[..2] is not ("DX" or "VA" or "VD");
 
         // A software decoder reports its padded frame (1920x1090 for 1080p H.264) and libVLC then stretches the picture
         // to fill it: a bicubic pass over every frame, a whole core at 2160p60 (2026-12-07), and a second resampling
@@ -898,16 +973,24 @@ public sealed class VideoSurface : DrawnElement
 
         var (visibleW, visibleH) = ownSize ? (srcW, srcH) : VisibleFor(srcW, srcH);
         ResolveMatrix(visibleW > 0 ? visibleW : srcW, visibleH > 0 ? visibleH : srcH);
-        bool dovi = ResolveDovi();
         // Dolby Vision keeps its ten bits up to the conversion: its steps are far coarser than ordinary video's at eight.
-        "NV12"u8.CopyTo(new Span<byte>(c, 4));
-        if (dovi) "P010"u8.CopyTo(new Span<byte>(c, 4));
+        // Other ten-bit pictures are taken as they are too, where libVLC would need a resampling pass to make them eight.
+        // VA-API's come in planes: libVLC 3.0.24 writes past its memory when it fetches them as P010, and crashes. A software
+        // decoder's planes are taken as P010 all the same: as they are, libVLC would resample them to cut off the padding.
+        bool planar = offered is "VAO0";
+        bool deep = ResolveDovi() || planar || offered is "I0AL" or "P010" or "CVPP";
+        if (planar) "I0AL"u8.CopyTo(new Span<byte>(c, 4));
+        else if (deep) "P010"u8.CopyTo(new Span<byte>(c, 4));
+        else "NV12"u8.CopyTo(new Span<byte>(c, 4));
         var outputLimit = OutputLimit(visibleW > 0 ? visibleW : srcW, visibleH > 0 ? visibleH : srcH, !_effects.IsNone, _expectedRate);
-        var layout = FrameLayout.For(srcW, srcH, outputLimit.Width, outputLimit.Height, visibleW, visibleH, dovi);
+        var layout = FrameLayout.For(srcW, srcH, outputLimit.Width, outputLimit.Height, visibleW, visibleH, deep, planar);
         pitches = (uint)layout.DecodePitch;
         lines = (uint)layout.DecodeRows;
-        System.Runtime.CompilerServices.Unsafe.Add(ref pitches, 1) = (uint)layout.DecodePitch;
-        System.Runtime.CompilerServices.Unsafe.Add(ref lines, 1) = (uint)(layout.DecodeRows / 2);
+        for (int plane = 1; plane <= (planar ? 2 : 1); plane++)
+        {
+            System.Runtime.CompilerServices.Unsafe.Add(ref pitches, plane) = (uint)(planar ? layout.DecodePitch / 2 : layout.DecodePitch);
+            System.Runtime.CompilerServices.Unsafe.Add(ref lines, plane) = (uint)(layout.DecodeRows / 2);
+        }
         int decodeSize = layout.DecodeSize;
         int dw = layout.Width, dh = layout.Height, outPitch = layout.Pitch, outRows = layout.OutputRows;
         bool exact = layout.Exact;
@@ -919,8 +1002,6 @@ public sealed class VideoSurface : DrawnElement
         lock (_sync)
         {
             FreeBuffers();
-            for (int i = 0; i < BufferCount; i++)
-                _buffers[i] = (IntPtr)NativeMemory.AlignedAlloc((nuint)(outPitch * outRows), 64);
             _scratch = (IntPtr)NativeMemory.AlignedAlloc((nuint)(outPitch * outRows), 64);
             _lumaPlane = (IntPtr)NativeMemory.AlignedAlloc((nuint)(dw * dh), 64);
             if (Diagnostics.Verify)
@@ -965,7 +1046,7 @@ public sealed class VideoSurface : DrawnElement
     {
         IntPtr buffer;
         long ticket;
-        int uvOffset;
+        int uvOffset, vOffset;
         lock (_sync)
         {
             int thread = Environment.CurrentManagedThreadId;
@@ -997,10 +1078,12 @@ public sealed class VideoSurface : DrawnElement
                 buffer = _decodes[index];
             }
             uvOffset = _layout.UvOffset;
+            vOffset = _layout.Planar ? _layout.VOffset : 0;
         }
         Diagnostics.Count(Counter.Locks);
         ((IntPtr*)planes)[0] = buffer;
         ((IntPtr*)planes)[1] = buffer + uvOffset;
+        if (vOffset > 0) ((IntPtr*)planes)[2] = buffer + vOffset;
         return (IntPtr)ticket;
     }
 
@@ -1192,10 +1275,19 @@ public sealed class VideoSurface : DrawnElement
                 var effects = _effects;
                 _convertedLook = (color, effects);
                 uint seed = (uint)Interlocked.Read(ref _serial);
-                bool ok = true, queued = false;
+                bool ok = true, queued = false, verify = Diagnostics.Verify;
+#if DESKTOP_PORT
+                Raw? raw = null;
+#endif
                 try
                 {
-                    _converter.Dovi = layout.Deep ? _dovi?.At(Clock?.Invoke() ?? 0) ?? DoviMapping.Default : null;
+                    _converter.Dovi = layout.Deep && !layout.Planar && _dovi is { } track ? track.At(Clock?.Invoke() ?? 0) ?? DoviMapping.Default : null;
+#if DESKTOP_PORT
+                    raw = RawFor(layout, color, effects);
+                    verify &= raw == null;
+                    if (raw != null) _converter.Pack(layout, raw.Layout, _decodes[index], _buffers[target]);
+                    else
+#endif
                     _converter.Run(layout, _decodes[index], _buffers[target], _scratch, _lumaPlane, color, effects, seed);
                 }
                 catch (InvalidOperationException ex)
@@ -1204,7 +1296,7 @@ public sealed class VideoSurface : DrawnElement
                     Diagnostics.Note("convert failed: " + ex.InnerException?.Message);
                 }
                 Diagnostics.Time(Stage.ConvertTotal, Stopwatch.GetTimestamp() - t0);
-                if (ok && Diagnostics.Verify && _verifyOut != IntPtr.Zero && seed % 30 == 0)
+                if (ok && verify && _verifyOut != IntPtr.Zero && seed % 30 == 0)
                     VerifyFrame(layout, index, target, color, effects, seed);
 
                 lock (_sync)
@@ -1232,7 +1324,8 @@ public sealed class VideoSurface : DrawnElement
                             }
                             _readyQueue.Clear();
                         }
-                        if (_readyQueue.Count >= MaxPresentQueue)
+                        // Above 1× the line is always full, so a long one would only hold the picture back.
+                        if (_readyQueue.Count >= MaxPresentQueue || (_readyQueue.Count >= FastPresentQueue && _player?.Rate > 1.001f))
                         {
                             // The UI fell MaxPresentQueue frames behind: the oldest waiting frame is never shown.
                             _readyQueue.Dequeue();
@@ -1250,6 +1343,9 @@ public sealed class VideoSurface : DrawnElement
                         }
                         _readyQueue.Enqueue(target);
                         _bufferStamp[target] = _slotStamp[index];
+#if DESKTOP_PORT
+                        _bufferRaw[target] = raw;
+#endif
                         queued = true;
                         Interlocked.Increment(ref _serial);
                         if (refresh) Diagnostics.Count(Counter.Refreshes);
@@ -1288,10 +1384,15 @@ public sealed class VideoSurface : DrawnElement
 
     // A buffer nobody is using: not waiting in the queue and not being copied. There is always one, because the queue
     // holds at most MaxPresentQueue (and drops its oldest before taking more). Caller holds _sync.
-    private int FreeIndex()
+    // Made when first needed: a player that keeps up only ever uses two or three of them.
+    private unsafe int FreeIndex()
     {
         for (int i = 0; i < BufferCount; i++)
-            if (i != _shown && !_readyQueue.Contains(i)) return i;
+            if (i != _shown && !_readyQueue.Contains(i))
+            {
+                if (_buffers[i] == IntPtr.Zero) _buffers[i] = (IntPtr)NativeMemory.AlignedAlloc((nuint)_bufferSize, 64);
+                return i;
+            }
         throw new InvalidOperationException("no free output buffer");
     }
 
@@ -1304,6 +1405,9 @@ public sealed class VideoSurface : DrawnElement
     // Caller holds all three locks.
     private void FreeBuffers()
     {
+#if DESKTOP_PORT
+        KeepFilm();
+#endif
         for (int i = 0; i < BufferCount; i++)
         {
             Free(ref _buffers[i]);

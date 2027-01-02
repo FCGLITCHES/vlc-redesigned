@@ -32,6 +32,7 @@ public partial class MainWindow
 
     private void ToggleLyrics()
     {
+        Usage.Count("lyrics");
         if (_player.Current is not { } item || !MediaFormats.IsAudio(item)) { ShowOsd("Lyrics are for music"); return; }
         _settings.Playback.Lyrics = !LyricsWanted;
         ShowLyrics();

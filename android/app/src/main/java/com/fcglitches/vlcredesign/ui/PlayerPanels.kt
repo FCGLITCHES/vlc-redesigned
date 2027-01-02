@@ -60,6 +60,7 @@ import androidx.media3.session.MediaController
 import com.fcglitches.vlcredesign.AppViewModel
 import com.fcglitches.vlcredesign.R
 import com.fcglitches.vlcredesign.Settings
+import com.fcglitches.vlcredesign.Usage
 import com.fcglitches.vlcredesign.hasFilePicker
 import com.fcglitches.vlcredesign.supportsPip
 import com.fcglitches.vlcredesign.playback.PlaybackService
@@ -304,6 +305,7 @@ fun SleepTimerControl() {
         if (SleepTimer.atEndOfItem) options.lastIndex else 0.takeIf { !SleepTimer.isActive } ?: -1,
         { i ->
             val exo = PlaybackService.exo
+            Usage.count("sleep-timer")
             when {
                 i == 0 -> SleepTimer.cancel()
                 exo == null -> Unit
@@ -600,7 +602,7 @@ private fun QueuePanel(vm: AppViewModel, controller: MediaController, onSeek: (L
         item(key = "bh") {
             Row(Modifier.padding(start = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Bookmarks", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = Vlc.Fg, modifier = Modifier.weight(1f))
-                VlcButton("Add at ${formatTime(ps.positionMs)}", { ps.mediaId?.let { vm.userData.addBookmark(it, ps.positionMs) } }, primary = false, icon = R.drawable.vlc_ui_bookmark)
+                VlcButton("Add at ${formatTime(ps.positionMs)}", { Usage.count("bookmark"); ps.mediaId?.let { vm.userData.addBookmark(it, ps.positionMs) } }, primary = false, icon = R.drawable.vlc_ui_bookmark)
             }
         }
         if (bookmarks.isEmpty()) item(key = "bnone") {

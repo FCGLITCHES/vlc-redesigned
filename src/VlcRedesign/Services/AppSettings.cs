@@ -62,6 +62,16 @@ public sealed class AppSettings
     /// <summary>No settings file yet: the welcome shows once.</summary>
     public bool FirstRun { get; set; }
 
+    /// <summary>The user has seen that telemetry is on and where to turn it off.</summary>
+    public bool TelemetryShown { get; set; }
+    /// <summary>See PlayerService.HardwareKinds.</summary>
+    public List<string> HardwareKinds { get; set; } = [];
+    /// <summary>See PlayerService.ProcessorKinds.</summary>
+    public List<string> ProcessorKinds { get; set; } = [];
+
+    /// <summary>What was playing when the app closed to be updated; opened again once, by the new version.</summary>
+    public string Reopen { get; set; } = "";
+
     /// <summary>When GitHub was last asked for a new version.</summary>
     public DateTime UpdateAsked { get; set; }
 
@@ -128,7 +138,7 @@ public sealed class GeneralPrefs
         ["interface.fscontrols"] = "true",
         ["interface.tray"] = "false", ["interface.notify"] = "true", ["interface.taskbar"] = "true",
 
-        ["privacy.recent"] = "true", ["privacy.resume"] = "true", ["privacy.exclude"] = "",
+        ["privacy.recent"] = "true", ["privacy.resume"] = "true", ["privacy.exclude"] = "", [Usage.Key] = "true",
 
         ["playback.continue"] = "Always", ["playback.autoplay"] = "true", ["playback.speed"] = "1",
         ["playback.pauseothers"] = "false", ["playback.quality"] = "Best available",

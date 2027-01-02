@@ -1,17 +1,25 @@
-The first start on Windows is much faster: the installer now does the slow part, and the zip shows a small window while it works. Android is still 0.4.0, and Mac and Linux are unchanged from 1.1.0 apart from the number.
+**On Linux or a Mac? Please update.** In 1.1.0 and 1.1.1 films stood still on many of those computers. That is fixed, and the AppImage now brings everything it needs along.
+
+- **Linux and Mac:** films move, and a 60 fps film plays at full speed. The app no longer closes on a file that can't be played, or crashes now and then when you close it during a film.
+- **Linux and Mac:** 10-bit films need less work, 4K on Linux uses the graphics card (Intel, AMD), the graphics card also makes the colours, and the app opens in about half the time.
+- **Mac:** take the download for your processor.
+- **Linux:** the AppImage runs without VLC installed, and sound and full screen were checked on Arch, Fedora, Debian, Ubuntu and openSUSE with GNOME.
+- **Everywhere:** the app finds new versions itself. A button downloads, checks and installs them.
+
+If you have 1.1.1 or older, install this one by hand once. After that the app updates itself.
 
 | Download | For |
 |---|---|
-| `vlc-redesigned-1.1.1-win64-setup.exe` | Windows 10 (1809 or later) and 11, 64-bit. Installs for you only, no administrator needed. |
-| `vlc-redesigned-1.1.1-win64.zip` | The same without installing: unpack it and open `VlcRedesign.exe`. |
-| `vlc-redesigned-0.4.0-android.apk` | Android 8.0 or later, phones and Android TV. |
-| `vlc-redesigned-1.1.1-macos-arm64.dmg` | Mac with Apple silicon, macOS 14 or later. |
-| `vlc-redesigned-1.1.1-macos-x86_64.dmg` | Mac with an Intel processor, macOS 14 or later. |
-| `vlc-redesigned_1.1.1_amd64.deb` | Ubuntu 24.04, 64-bit. `sudo apt install ./vlc-redesigned_1.1.1_amd64.deb` also brings libVLC. |
-| `vlc-redesigned-1.1.1-x86_64.AppImage` | Other 64-bit Linux, with VLC installed. |
+| `vlc-redesigned-1.2.0-win64-setup.exe` | Windows 10 (1809 or later) and 11, 64-bit. Installs for you only, no administrator needed. |
+| `vlc-redesigned-1.2.0-win64.zip` | The same without installing: unpack it and open `VlcRedesign.exe`. |
+| `vlc-redesigned-0.5.0-android.apk` | Android 8.0 or later, phones and Android TV. |
+| `vlc-redesigned-1.2.0-macos-arm64.dmg` | Mac with Apple silicon, macOS 14 or later. |
+| `vlc-redesigned-1.2.0-macos-x86_64.dmg` | Mac with an Intel processor, macOS 14 or later. |
+| `vlc-redesigned_1.2.0_amd64.deb` | Ubuntu 24.04, 64-bit. `sudo apt install ./vlc-redesigned_1.2.0_amd64.deb` also brings libVLC. |
+| `vlc-redesigned-1.2.0-x86_64.AppImage` | Other 64-bit Linux. VLC doesn't have to be installed. |
 
 The Windows files aren't code-signed yet, so Windows may warn about an unknown publisher. The Mac app isn't notarised: allow it the first time under System Settings → Privacy & Security → Open Anyway. `SHA256SUMS.txt` has the checksums.
 
-The Mac and Linux versions have only run on test machines so far, and Android TV and game controllers only on an emulator with simulated input. Reports are welcome.
+The Mac and Linux versions have only run on test machines, none of them with a graphics card of its own, and Android TV and game controllers only on an emulator with simulated input. Reports are welcome.
 
 Everything new and fixed is in the [changelog](https://github.com/FCGLITCHES/vlc-redesigned/blob/main/CHANGELOG.md). This is an unofficial project, not made or endorsed by VideoLAN.
