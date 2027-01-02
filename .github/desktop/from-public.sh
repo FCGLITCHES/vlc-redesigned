@@ -43,5 +43,7 @@ P
 powershell -NoProfile -Command "(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -like 'VLC Redesigned*').DisplayVersion" | tee "$out/installed.txt"
 [ "$(tr -d '\r' < "$out/installed.txt")" = "$version" ]
 # Away again, so that what comes next starts on a clean computer. The settings stay, as people expect of an uninstall.
-"$app/unins000.exe" //VERYSILENT //SUPPRESSMSGBOXES //NORESTART; for _ in $(seq 40); do [ -e "$app/VlcRedesign.exe" ] || break; sleep 0.5; done
-[ ! -e "$app/VlcRedesign.exe" ] && [ -e "$mine" ]
+"$app/unins000.exe" //VERYSILENT //SUPPRESSMSGBOXES //NORESTART
+# It goes on in the background and takes its own file last: installing before that runs into files that are just being removed.
+for _ in $(seq 120); do [ -e "$app/unins000.exe" ] || break; sleep 0.5; done
+[ ! -e "$app/unins000.exe" ] && [ ! -e "$app/VlcRedesign.exe" ] && [ -e "$mine" ]

@@ -39,7 +39,7 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: |
-          ./pk/1.2.0/vlc-redesigned-1.2.0-win64-setup.exe //VERYSILENT //SUPPRESSMSGBOXES //NORESTART
+          ./pk/1.2.0/vlc-redesigned-1.2.0-win64-setup.exe //VERYSILENT //SUPPRESSMSGBOXES //NORESTART '//LOG=setup.log' || { echo "the setup ended with $?"; tail -n 40 setup.log; exit 1; }
           bash .github/desktop/update.sh "$LOCALAPPDATA/Programs/VLC Redesigned/VlcRedesign.exe" pk/9.9.9 out/setup
       - name: From the zip
         if: ${{ !cancelled() }}
