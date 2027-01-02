@@ -59,7 +59,7 @@ fun AboutScreen(vm: AppViewModel, padding: PaddingValues) {
         }
         SettingRow("What's new", detail = "What changed in every version") { VlcButton("Read", { open("changelog") }, primary = false, icon = R.drawable.vlc_ui_info) }
         SettingRow("Website") { VlcButton("Open", { open("") }, primary = false, icon = R.drawable.vlc_ui_link) }
-        SettingRow("Privacy", detail = "What this app shares, and only if you said yes") { VlcButton("Read", { open("privacy") }, primary = false, icon = R.drawable.vlc_ui_privacy) }
+        SettingRow("Privacy", detail = "What this app shares, and how to turn it off") { VlcButton("Read", { open("privacy") }, primary = false, icon = R.drawable.vlc_ui_privacy) }
         Spacer(Modifier.height(14.dp))
         Text("An unofficial project, not made or endorsed by VideoLAN, which makes the official VLC.", style = MaterialTheme.typography.bodySmall, color = Vlc.Hint)
     }
