@@ -9,9 +9,13 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -21,6 +25,7 @@ import com.fcglitches.vlcredesign.Settings
 import com.fcglitches.vlcredesign.Usage
 import com.fcglitches.vlcredesign.data.MediaRef
 import com.fcglitches.vlcredesign.data.UserData
+import com.fcglitches.vlcredesign.library.EXTRA_MIME
 import com.fcglitches.vlcredesign.library.EXTRA_STREAM
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -58,7 +63,12 @@ class PlaybackService : MediaSessionService() {
         userData = UserData.get(this)
         Usage.follow(this, settings)
 
-        val player = ExoPlayer.Builder(this)
+        // After the device's own decoder gave up on an item, Android's software decoders come first for it.
+        val decoders = MediaCodecSelector { mime, secure, tunneling ->
+            MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling).let { all -> if (softwareFor != null) all.sortedByDescending { it.softwareOnly } else all }
+        }
+        val player = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setMediaCodecSelector(decoders).setEnableDecoderFallback(true))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(Streams.dataSources(this)))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -164,6 +174,7 @@ class PlaybackService : MediaSessionService() {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             // Repeat-one loops report REPEAT; that is the same viewing, not a new play.
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) record(mediaItem)
+            if (mediaItem?.mediaId != softwareFor) softwareFor = null
         }
 
         override fun onPositionDiscontinuity(
@@ -196,6 +207,18 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
+        override fun onPlayerError(error: PlaybackException) {
+            fault = Streams.fault(error)
+            retrying = false
+            val id = player.currentMediaItem?.mediaId ?: return
+            val decoder = error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED || error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
+            if (!decoder || softwareFor == id) return
+            Usage.count("decoder.software")
+            softwareFor = id
+            retrying = true
+            player.prepare() // goes on from where it stopped
+        }
+
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) SleepTimer.onItemEndPause()
         }
@@ -223,6 +246,7 @@ class PlaybackService : MediaSessionService() {
                 if (item.localConfiguration != null) item
                 else item.buildUpon()
                     .setUri(item.requestMetadata.mediaUri ?: android.net.Uri.parse(item.mediaId))
+                    .setMimeType(item.requestMetadata.extras?.getString(EXTRA_MIME))
                     .build()
             }.toMutableList()
         )
@@ -236,6 +260,14 @@ class PlaybackService : MediaSessionService() {
             private set
         var effects: AudioEffects? = null
             private set
+
+        /** What the last failed item failed on. The error a controller gets has lost its cause. */
+        var fault: Fault? = null
+            private set
+        /** The service is already trying the failed item another way, so there is nothing to tell yet. */
+        var retrying = false
+            private set
+        private var softwareFor: String? = null
 
         /** Preferred audio and subtitle languages from settings; empty means the file's default. */
         fun applyTrackPreferences(player: Player, settings: Settings) {

@@ -237,7 +237,12 @@ public sealed class SettingsWindow : Window
     private void Commit(string key, string value)
     {
         G.Set(key, value);
-        if (key == Usage.Key) Usage.Follow(value == "true");
+        if (key == Usage.Key) 
+        {
+            // The switch says what is sent, so nobody has to be told again.
+            _settings.TelemetryShown = _settings.TelemetryDeviceShown = Usage.TellDevice = true;
+            Usage.Follow(value == "true");
+        }
         else if (GeneralPrefs.Defaults.ContainsKey(key)) Usage.Count("changed." + key);
         if (key == "subtitles.sizeunit")
         {
@@ -395,7 +400,7 @@ public sealed class SettingsWindow : Window
         Input("Never remember items matching", "privacy.exclude");
         Row("Clear history now", ActionButton("Clear", "clear-history", 98));
         Section("Telemetry");
-        Toggle("Send anonymous usage and errors", Usage.Key);
+        Toggle("Send anonymous usage, errors and hardware", Usage.Key);
         Row("What is sent", ActionButton("Read", "privacy-page", 98), info: false);
     }
 

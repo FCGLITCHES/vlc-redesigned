@@ -50,10 +50,18 @@ class PlayerState {
         }
 
         override fun onPlayerError(e: androidx.media3.common.PlaybackException) {
-            error = e.errorCodeName.removePrefix("ERROR_CODE_").replace('_', ' ').lowercase()
-                .replaceFirstChar { it.uppercase() }
-            Usage.cantPlay(mediaId, e.errorCodeName)
+            if (PlaybackService.retrying) return
+            val fault = PlaybackService.fault ?: Streams.fault(e)
+            if (elsewhere?.invoke(e.errorCode, fault) != true) show(fault)
         }
+    }
+
+    /** Looks for another way to play what failed; true when there may be one, and then it calls [show] if there wasn't. */
+    var elsewhere: ((Int, Fault) -> Boolean)? = null
+
+    fun show(fault: Fault, message: String = fault.message) {
+        error = message
+        Usage.cantPlay(mediaId, fault)
     }
 
     fun attach(player: Player) {

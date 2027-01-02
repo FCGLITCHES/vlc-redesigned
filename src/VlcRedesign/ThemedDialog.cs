@@ -475,15 +475,17 @@ public sealed class AboutDialog : ThemedDialog
     }
 }
 
-/// <summary>Shown once to those who had the app before it had telemetry: it is on, what it sends, and a way to turn it off right here.</summary>
+/// <summary>Shown once to those who had the app before it had telemetry, or before that said what the computer is: what it sends, and a way to turn it off right here.</summary>
 public sealed class UsageDialog : ThemedDialog
 {
-    private UsageDialog(Window owner) : base(owner, "Telemetry", 520, "OK")
+    private UsageDialog(Window owner, bool again) : base(owner, "Telemetry", 520, "OK")
     {
         CancelLabel = "Turn off";
         var s = new StackPanel();
-        s.Children.Add(Heading("Telemetry is on"));
-        var text = Note("The app now counts which parts of it are used and where errors happen, so I can see what to fix first. It's anonymous, and never includes the names of your files, what you watch, links or searches.", 12);
+        s.Children.Add(Heading(again ? "Telemetry now includes your hardware" : "Telemetry is on"));
+        var text = Note((again
+            ? "Many problems happen with only one kind of graphics card or driver, so from this version on the app also sends its model, and the processor, memory, screen and language."
+            : "The app now counts which parts of it are used, where errors happen and on what hardware, so I can see what to fix first.") + " It's anonymous, and never includes the names of your files, what you watch, links or searches.", 12);
         text.TextWrapping = TextWrapping.Wrap;
         text.LineHeight = 21;
         s.Children.Add(text);
@@ -497,5 +499,5 @@ public sealed class UsageDialog : ThemedDialog
     protected override bool CanLightDismiss => false;
 
     /// <summary>True when the user turned it off, or closed the window without an OK.</summary>
-    public static bool TurnedOff(Window owner) => new UsageDialog(owner).ShowDialog() != true;
+    public static bool TurnedOff(Window owner, bool again) => new UsageDialog(owner, again).ShowDialog() != true;
 }

@@ -64,6 +64,8 @@ public sealed class AppSettings
 
     /// <summary>The user has seen that telemetry is on and where to turn it off.</summary>
     public bool TelemetryShown { get; set; }
+    /// <summary>The user has also seen that telemetry says what the computer is, which it didn't in 1.2.0.</summary>
+    public bool TelemetryDeviceShown { get; set; }
     /// <summary>See PlayerService.HardwareKinds.</summary>
     public List<string> HardwareKinds { get; set; } = [];
     /// <summary>See PlayerService.ProcessorKinds.</summary>

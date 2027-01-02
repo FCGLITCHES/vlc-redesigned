@@ -37,7 +37,7 @@ public partial class MainWindow
     {
         WelcomeDialog.Show(this, _settings, video => { if (video) AddVideoFolder(); else AddMusicFolder(); });
         _settings.FirstRun = false;
-        _settings.TelemetryShown = true;
+        _settings.TelemetryShown = _settings.TelemetryDeviceShown = true;
         _settings.Save();
         FollowTelemetry();
         RenderLibrary();
@@ -45,14 +45,18 @@ public partial class MainWindow
     }
 
     /// <summary>Telemetry is on unless it was turned off, but nothing is counted or sent before the user was told about it.</summary>
-    private void FollowTelemetry() => Usage.Follow(G.Bool(Usage.Key) && _settings.TelemetryShown);
+    private void FollowTelemetry()
+    {
+        Usage.TellDevice = _settings.TelemetryDeviceShown;
+        Usage.Follow(G.Bool(Usage.Key) && _settings.TelemetryShown);
+    }
 
-    /// <summary>For those who had the app before it had telemetry, and never saw its switch in the welcome. Shown once.</summary>
+    /// <summary>For those who had the app before it had telemetry, or before that said what the computer is. Shown once.</summary>
     private void TellAboutTelemetry()
     {
-        if (!Usage.Available || App.ReopenWith != null || _settings.TelemetryShown) return;
-        if (UsageDialog.TurnedOff(this)) G.Set(Usage.Key, false);
-        _settings.TelemetryShown = true;
+        if (!Usage.Available || App.ReopenWith != null || (_settings.TelemetryShown && (_settings.TelemetryDeviceShown || !G.Bool(Usage.Key)))) return;
+        if (UsageDialog.TurnedOff(this, again: _settings.TelemetryShown)) G.Set(Usage.Key, false);
+        _settings.TelemetryShown = _settings.TelemetryDeviceShown = true;
         _settings.Save();
         FollowTelemetry();
     }

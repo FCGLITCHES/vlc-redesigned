@@ -653,7 +653,8 @@ public sealed partial class PlayerService : IDisposable
     public event EventHandler? RateChanged;
 
     /// <summary>Opens files, folders or URLs. A single local file queues its whole folder, like VLC's "auto playlist".</summary>
-    public void Open(IEnumerable<string> inputs)
+    /// <returns>False when there was nothing to play in it, such as a folder without films or music.</returns>
+    public bool Open(IEnumerable<string> inputs)
     {
         var items = new List<string>();
         string? start = null;
@@ -663,7 +664,7 @@ public sealed partial class PlayerService : IDisposable
         if (list.Count > 0 && list.All(MediaFormats.IsSubtitle) && Current != null)
         {
             foreach (var s in list) AddSubtitle(s);
-            return;
+            return true;
         }
 
         foreach (var input in list)
@@ -686,13 +687,14 @@ public sealed partial class PlayerService : IDisposable
             }
         }
 
-        if (items.Count == 0) return;
+        if (items.Count == 0) return false;
         _queue.Clear();
         _queue.AddRange(items);
         int at = start == null ? ShuffleMode ? Random.Shared.Next(_queue.Count) : 0 : Math.Max(0, _queue.IndexOf(start));
         if (ShuffleMode) at = ShuffleAround(at);
         QueueChanged?.Invoke(this, EventArgs.Empty);
         PlayAt(at);
+        return true;
     }
 
     /// <summary>Settings → Playback → Shuffle: every queue that is opened is put in random order (the chosen item first).</summary>
