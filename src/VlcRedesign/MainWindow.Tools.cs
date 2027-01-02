@@ -443,6 +443,8 @@ public partial class MainWindow
         {
             case "restart": _settings.Save(); RestartApp(); break;
             case "update-restart": RestartToUpdate(); break;
+            case "default-player": WelcomeDialog.ShowDefaultPlayer(SettingsOrThis, _settings); break;
+            case "welcome": ShowWelcome(); break;
             case "privacy-page": Links.Open(Usage.PrivacyPage); break;
             case "clear-history":
                 if (!Confirm("Clear history?", SystemFeatures.Words("Recently played items, saved playback positions and the taskbar's recent list will be cleared."), "Clear")) break;

@@ -33,6 +33,15 @@
             <category android:name="android.intent.category.OPENABLE" />
             <data android:mimeType="video/*" />
         </intent>
+        <!-- To say which app opens videos and music now. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="video/*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="audio/*" />
+        </intent>
     </queries>
 
     <application
@@ -78,6 +87,12 @@
                 <data android:mimeType="application/dash+xml" />
             </intent-filter>
         </activity>
+
+        <provider
+            android:name=".WelcomeClips"
+            android:authorities="${applicationId}.welcome"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <service
             android:name=".playback.PlaybackService"

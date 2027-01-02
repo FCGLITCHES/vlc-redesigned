@@ -63,6 +63,7 @@ fun SettingsScreen(vm: AppViewModel, padding: PaddingValues) {
     val scope = rememberCoroutineScope()
     val offsets = remember { mutableStateMapOf<SettingsSection, Int>() }
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    var defaults by remember { mutableStateOf(false) }
     val tv = LocalTv.current
     val context = LocalContext.current
     val pip = remember { context.supportsPip() }
@@ -104,6 +105,7 @@ fun SettingsScreen(vm: AppViewModel, padding: PaddingValues) {
                 if (pip) SettingRow("Picture-in-picture on leave", detail = "Video shrinks to a floating window") { VlcToggle(s.autoPip, { s.autoPip = it }) }
                 SettingRow("Remember playback speed") { VlcToggle(s.rememberSpeed, { s.rememberSpeed = it }) }
                 SettingRow("Show statistics", detail = "Bitrate, dropped frames and buffer over the video") { VlcToggle(s.showStatistics, { s.showStatistics = it }) }
+                if (!tv) SettingRow("Default player", detail = "Open videos and music from other apps here") { VlcButton("Choose", { defaults = true }, primary = false) }
                 SettingRow("Skip step") {
                     Segmented(Settings.SKIP_CHOICES.map { "${it}s" }, Settings.SKIP_CHOICES.indexOf(s.skipSeconds), { s.skipSeconds = Settings.SKIP_CHOICES[it] }, Modifier.width(200.dp))
                 }
@@ -169,6 +171,8 @@ fun SettingsScreen(vm: AppViewModel, padding: PaddingValues) {
     }
 
     }
+
+    if (defaults) VlcDialog("Default player", onDismiss = { defaults = false }) { DefaultPlayerRows(vm) }
 
     confirm?.let { (question, action) ->
         VlcDialog(

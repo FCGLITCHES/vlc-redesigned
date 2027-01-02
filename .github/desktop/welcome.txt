@@ -1,0 +1,27 @@
+# The steps of the first start, and the player as the default for videos and music.
+wait 2500
+welcome
+wait 800
+shot look
+wait 800
+welcomestep 1
+shot media
+wait 800
+welcomestep 2
+shot default
+wait 800
+makedefault video
+wait 1500
+shot default-videos
+wait 800
+makedefault music
+wait 1500
+shot default-both
+wait 800
+defaults
+welcomestep 3
+shot online
+wait 800
+closedialogs
+wait 300
+quit

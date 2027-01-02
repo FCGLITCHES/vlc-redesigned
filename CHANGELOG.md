@@ -4,6 +4,14 @@ Enjoying the player? [A small tip](https://vlc.youssefbenaida.com/donate?ref=cha
 
 ## Next version
 
+- **A guided first start, on every system.** A few short steps: the look, where your media is, the default player and what may go online. On Windows, Mac and Linux it's also in Settings › General, to go through again.
+- **Make it your default player for videos and music.** The same place shows what opens your files now.
+  - Windows: the installer now tells Windows what the player can open, and the button goes straight to its page in Windows' settings, where you confirm.
+  - Mac: one button for videos and one for music. From macOS 26.4 on, macOS asks about each type in turn.
+  - Linux: one button for videos and one for music. An AppImage also gets its place in the menu that way.
+  - Android: Android asks which app to use; choose Always. Also in Settings › Playback.
+- **Mac: .mkv files open with a double-click** when no other player is installed, and so do .opus, .ape, .vob and others macOS has no name for.
+- **Android asks for access to your media after saying what it's for**, not the moment the app opens.
 - **10-bit films with an effect take half the work on Windows.** Turned, sharpened or reversed, 4K at 60 pictures a second came at 41 to 48 and now stays at 60.
 - **Films go on after the app stood still.** With an effect on, a 10-bit film could stay frozen or slow after the whole app had been suspended.
 - **A volume limit you can see.** Settings › Audio › Maximum volume stops the volume at 100% if you like. The volume meter is now full at your limit instead of about two thirds, and an explanation next to the setting says what louder than 100% does.

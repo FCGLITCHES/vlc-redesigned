@@ -353,6 +353,9 @@ public sealed class SettingsWindow : Window
         Section("Updates");
         Toggle("Update automatically", "general.updates");
         _target.Children.Add(UpdateLine.Build(() => ActionRequested?.Invoke("update-restart")));
+        Section("Default player");
+        Row("Open videos and music with this player", ActionButton("Choose", "default-player", 120), info: false);
+        Row("The steps of the first start", ActionButton("Show again", "welcome", 120), info: false);
         Section("Startup");
         Toggle("Show confirmation and error dialogs", "general.dialogs");
         Section("Diagnostics");

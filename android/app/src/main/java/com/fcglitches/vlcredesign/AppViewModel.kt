@@ -96,6 +96,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var showStreamDialog by mutableStateOf(false)
     /** An address to open on another device. */
     var address by mutableStateOf<String?>(null)
+    /** Counts the answers to Android's question about the default player. */
+    var defaultAnswered by mutableIntStateOf(0); private set
     var message by mutableStateOf<String?>(null); private set
     var messageKey by mutableIntStateOf(0); private set
 
@@ -272,6 +274,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun playExternal(uri: Uri, mime: String?) {
+        // Not something to play: Android's question about the default player was answered with this app.
+        DefaultPlayer.answer(getApplication(), uri)?.let { video ->
+            defaultAnswered++
+            if (DefaultPlayer.now(getApplication(), video) != Opener.Us) toast("That was for once. Tap Always to keep it.")
+            return
+        }
         viewModelScope.launch {
             val described = withContext(Dispatchers.IO) { MediaRepository.describe(getApplication(), uri, mime) }
             val known = byId[described.id] ?: described.also { external[it.id] = it }

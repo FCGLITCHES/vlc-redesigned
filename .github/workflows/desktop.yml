@@ -31,7 +31,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends ffmpeg xvfb xauth openbox picom imagemagick playerctl dbus-x11 xdg-user-dirs libgl1
+          sudo apt-get install -qy --no-install-recommends ffmpeg xvfb xauth openbox picom imagemagick playerctl dbus-x11 xdg-user-dirs libgl1 desktop-file-utils xdg-utils shared-mime-info libglib2.0-bin
       - name: Test media
         run: |
           mkdir -p out/media
@@ -103,6 +103,15 @@ jobs:
           mkdir -p out/appimage; chmod +x out/packages/*.AppImage
           printf '#!/bin/sh\nexec "%s" "$@"\n' "$(ls "$PWD"/out/packages/*.AppImage)" > out/appimage/VlcRedesign; chmod +x out/appimage/VlcRedesign
           APPIMAGE_EXTRACT_AND_RUN=1 bash .github/desktop/run.sh out/appimage .github/desktop/film.txt out/shots/appimage "out/media/Test film.mp4"
+      - name: First start, and the default player
+        if: ${{ !cancelled() }}
+        # Installed, and as an AppImage in a folder with a space in its name, where GNOME's opener is the one that can read it.
+        run: |
+          bash .github/desktop/default-player.sh /usr/lib/vlc-redesigned "out/media/Test film.mp4" "out/media/Test song.mp3" out/shots/default-player
+          mkdir -p "out/my images"; image=$(ls "$PWD"/out/packages/*.AppImage); cp "$image" "out/my images/player.AppImage"
+          printf '#!/bin/sh\nexec "%s" "$@"\n' "$PWD/out/my images/player.AppImage" > "out/my images/VlcRedesign"; chmod +x "out/my images/VlcRedesign"
+          APPIMAGE_EXTRACT_AND_RUN=1 OPENER="gio open" XDG_DATA_DIRS=/usr/local/share:/usr/share bash .github/desktop/default-player.sh "out/my images" "out/media/Test film.mp4" "out/media/Test song.mp3" out/shots/default-player-appimage
+          grep -F "my images/player.AppImage" ~/.local/share/applications/vlc-redesigned.desktop
       - name: Dolby and DTS on a receiver, at other speeds
         if: ${{ !cancelled() }}
         run: |
@@ -226,6 +235,12 @@ jobs:
           bash .github/desktop/run.sh "$app" .github/desktop/film.txt out/shots/film "out/media/Test film.mp4" || bad=1
           bash .github/desktop/run.sh "$app" .github/desktop/song.txt out/shots/song "out/media/Test song.mp3" || bad=1
           exit $bad
+      - name: First start, and the default player
+        if: ${{ !cancelled() }}
+        run: |
+          cp -R "out/VLC Redesigned.app" /Applications/
+          bash .github/desktop/default-player.sh "/Applications/VLC Redesigned.app/Contents/MacOS" "out/media/Test film.mp4" "out/media/Test song.mp3" out/shots/default-player && code=0 || code=$?
+          rm -rf "/Applications/VLC Redesigned.app"; exit $code
       - name: Run the Intel app
         if: ${{ !cancelled() }}
         # Translated by Rosetta: no Intel Mac here, but the same files.

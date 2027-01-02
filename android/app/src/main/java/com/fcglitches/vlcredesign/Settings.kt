@@ -62,6 +62,9 @@ class Settings private constructor(context: Context) {
     var songSort by pref("TitleAsc")
     var showFolders by pref(false)
 
+    /** The steps of the first start were gone through. */
+    var welcomed by pref(false)
+
     // About and privacy
     var autoUpdate by pref(true)
     /** Anonymous usage and errors: on until turned off, but nothing is sent before [telemetryShown]. */
@@ -90,7 +93,7 @@ class Settings private constructor(context: Context) {
     companion object {
         val SKIP_CHOICES = listOf(5, 10, 15, 30)
         /** Written by the app itself, so not a setting someone changed. */
-        private val SILENT = setOf("lastSpeed", "telemetry", "telemetryShown", "telemetryDeviceShown")
+        private val SILENT = setOf("lastSpeed", "welcomed", "telemetry", "telemetryShown", "telemetryDeviceShown")
 
         @Suppress("UNCHECKED_CAST")
         private fun <T> read(prefs: SharedPreferences, key: String, default: T): T = when (default) {
