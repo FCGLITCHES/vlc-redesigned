@@ -409,14 +409,14 @@ public sealed class AboutDialog : ThemedDialog
         var give = Kit.Clickable(new StackPanel
         {
             Orientation = Orientation.Horizontal, Margin = new Thickness(12, 7, 16, 7), HorizontalAlignment = HorizontalAlignment.Left,
-            Children = { Kit.Icon("ui-favorite-active", 20), Kit.Text("  Donate", 14, Kit.Fg1, FontWeights.SemiBold) },
+            Children = { Kit.Icon("ui-favorite-active", 20), Kit.Text("  Leave a tip", 14, Kit.Fg1, FontWeights.SemiBold) },
         }, Links.Donate, 8);
         var giving = new StackPanel
         {
             Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 0),
             Children = { new Border { Background = Kit.Frozen("#232323"), CornerRadius = new CornerRadius(8), Child = give } },
         };
-        var whom = Kit.Text("Goes to the maker of this app, not to VideoLAN.", 12.5, Kit.Fg3);
+        var whom = Kit.Text("I make this app on my own. Even a small tip helps me maintain it.", 12.5, Kit.Fg3);
         whom.VerticalAlignment = VerticalAlignment.Center;
         whom.Margin = new Thickness(14, 0, 0, 0);
         giving.Children.Add(whom);
@@ -435,6 +435,8 @@ public sealed class AboutDialog : ThemedDialog
         credits.Inlines.Add(Link("Inter", "https://rsms.me/inter/"));
         credits.Inlines.Add(" typeface, SIL Open Font License. An unofficial project, not made or endorsed by VideoLAN. ");
         credits.Inlines.Add(Link("Website", Updater.Website + "?ref=app-" + Usage.Platform));
+        credits.Inlines.Add(" · ");
+        credits.Inlines.Add(Link("What's new", Updater.Website + "changelog?ref=app-" + Usage.Platform));
         credits.Inlines.Add(" · ");
         credits.Inlines.Add(Link("Source code", Updater.Project));
         credits.Inlines.Add(" · ");

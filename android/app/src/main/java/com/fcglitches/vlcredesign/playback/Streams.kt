@@ -57,7 +57,7 @@ object Streams {
             PlaybackException.ERROR_CODE_DECODING_FAILED, PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
             PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES -> "This device can't decode this " + if (format?.sampleMimeType?.startsWith("audio") == true) "sound" else "video"
             PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED, PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED -> "This address doesn't lead to a stream VLC can read"
-            PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED -> "This file is damaged"
+            PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED, PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE -> "This file is damaged, or not all of it is here"
             PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED -> "VLC can't read this kind of file yet"
             else -> "Can't play this"
         }
@@ -71,6 +71,11 @@ object Streams {
         data object Hls : Found
         data object WebPage : Found
     }
+
+    /** A playlist file on the device. Only addresses in it can be followed: Android doesn't let the app at the files beside it. Blocking. */
+    fun look(context: Context, file: Uri): Found? = runCatching {
+        context.contentResolver.openInputStream(file)?.use { it.readUpTo(LIST_BYTES) }?.toString(Charsets.UTF_8)?.removePrefix("\uFEFF")?.let { read(it, "") as? Found.Channels }
+    }.getOrNull()
 
     /** Looks at what an address that wouldn't play really leads to. Blocking. */
     fun look(address: String): Found? = runCatching {
@@ -121,7 +126,7 @@ object Streams {
     }
 
     private fun resolve(base: String, at: String): String? =
-        if ("://" in at) at else runCatching { URI(base).resolve(at.replace(" ", "%20")).toString() }.getOrNull()
+        if ("://" in at) at else if (base.isEmpty()) null else runCatching { URI(base).resolve(at.replace(" ", "%20")).toString() }.getOrNull()
 
     private fun m3u(text: String): List<Pair<String, String>> {
         val out = ArrayList<Pair<String, String>>()

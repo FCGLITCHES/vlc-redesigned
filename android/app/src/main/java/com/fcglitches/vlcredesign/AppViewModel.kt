@@ -296,9 +296,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** An address that isn't a stream itself is often a list of them (TV channels, radio), or a stream that doesn't say so. */
     private fun lookAgain(code: Int, fault: Fault): Boolean {
         val entry = player.mediaId?.let { external[it] ?: byId[it] } ?: return false
-        if (code !in NOT_A_STREAM || !entry.isStream || entry.uri.scheme?.startsWith("http") != true || !looked.add(entry.id)) return false
+        val web = entry.uri.scheme?.startsWith("http") == true
+        if (code !in NOT_A_STREAM || (web && !entry.isStream) || entry.uri.scheme !in LOOKED_INTO || !looked.add(entry.id)) return false
         viewModelScope.launch {
-            val found = withContext(Dispatchers.IO) { Streams.look(entry.uri.toString()) }
+            val found = withContext(Dispatchers.IO) { if (web) Streams.look(entry.uri.toString()) else Streams.look(getApplication(), entry.uri) }
             if (player.mediaId != entry.id) return@launch // something else was opened meanwhile
             when (found) {
                 is Streams.Found.Channels -> {
@@ -378,6 +379,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 }
 
 /** Failures that say "this isn't a stream", so the address may be a list of them. */
+private val LOOKED_INTO = setOf("http", "https", "content", "file")
+
 private val NOT_A_STREAM = setOf(
     PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED, PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
     PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED, PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
