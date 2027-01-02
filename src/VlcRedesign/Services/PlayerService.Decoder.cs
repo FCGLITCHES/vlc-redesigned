@@ -22,6 +22,13 @@ public sealed partial class PlayerService
     private string? _judged;
     private long _judgeTick, _judgeTime, _judgePictures;
 
+    // A film of which less than half the pictures arrive, with either decoder, until it is opened anew. With libVLC's
+    // hurry-up an overloaded laptop showed 1 picture of 10-bit 4K in six seconds, without it 104 (2027-01-02).
+    private const double FarBehind = 0.5;
+    private string? _overloaded;
+    private int _farBehind;
+    private bool _choosing; // the app picks the decoder of the current item
+
     // A graphics driver can take the whole app down with it. This file exists while the card decodes, by the app's own
     // choice, and goes when the app ends properly: found at the start, it says the card is better left alone. A new
     // version tries again, and the setting still allows it.
@@ -68,14 +75,14 @@ public sealed partial class PlayerService
         media.AddOption(":avcodec-hw=" + (trial.Card ? SystemFeatures.CopyBackDecoder : "none"));
         WatchDecoder(trial.Card);
         Diagnostics.Note($"decoder: {(trial.Card ? SystemFeatures.CopyBackDecoder : "processor")} for {width}x{height}");
-        _judged = trial.Done ? null : path;
-        _judgeTick = 0;
+        _judged = trial.Done || _overloaded == path ? null : path;
+        _judgeTick = _farBehind = 0;
         if (_judged != null) _judge.Start();
     }
 
     private void OnJudge()
     {
-        if (_judged is not { } path || Current != path || NativeOutput || !_trials.TryGetValue(path, out var trial)) { _judge.Stop(); return; }
+        if (_judged is not { } path || Current != path || NativeOutput) { _judge.Stop(); return; }
         long now = Environment.TickCount64;
         double fps = FrameRates.GetValueOrDefault(path);
         // Only plain playing says something about the decoder.
@@ -93,16 +100,29 @@ public sealed partial class PlayerService
         _judgeTick = 0;
         if (played < seconds * 0.8 || played > seconds * 1.2) return; // it waited for data, or jumped
         double share = (pictures - _judgePictures) / (fps * seconds);
+        if (!_choosing || !_trials.TryGetValue(path, out var trial))
+        {
+            // There is no other decoder to try. Twice in a row: the computer may just have been busy for a moment.
+            _farBehind = share < FarBehind ? _farBehind + 1 : 0;
+            if (_farBehind >= 2) Overloaded(path, share);
+            return;
+        }
         if (share >= InTime)
         {
             // Good enough at the second try: that settles it. At the first, it is watched on: the heavy part may be to come.
+            _farBehind = 0;
             if (trial.First >= 0) Settle(trial);
             return;
         }
         Diagnostics.Note($"decoder: {(trial.Card ? "card" : "processor")} gave {share:P0} of the pictures in time");
         if (trial.First < 0)
         {
-            if (!trial.Card && CardCrashed.Value) { _judge.Stop(); return; }
+            if (!trial.Card && CardCrashed.Value)
+            {
+                _farBehind = share < FarBehind ? _farBehind + 1 : 0;
+                if (_farBehind >= 2) Overloaded(path, share);
+                return;
+            }
             trial.First = share;
             trial.Card = !trial.Card;
         }
@@ -111,8 +131,18 @@ public sealed partial class PlayerService
             bool better = share > trial.First;
             if (!better) trial.Card = !trial.Card;
             Settle(trial);
+            if (Math.Max(share, trial.First) < FarBehind) { Overloaded(path, share); return; }
             if (better) return;
         }
+        Reload();
+    }
+
+    private void Overloaded(string path, double share)
+    {
+        Diagnostics.Note($"decoder: far behind ({share:P0} of the pictures), so none are skipped to catch up");
+        _overloaded = path;
+        _judged = null;
+        _judge.Stop();
         Reload();
     }
 

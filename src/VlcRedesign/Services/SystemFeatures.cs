@@ -88,8 +88,8 @@ internal static class SystemFeatures
     public static string? HardwareChoice(string choice) => null;
     /// <summary>The graphics card's decoder where the app weighs it against the processor for each film; null where it doesn't.</summary>
     public const string? CopyBackDecoder = null;
-    /// <summary>Whether a decoder that runs late goes on with every picture instead of skipping ahead.</summary>
-    public const bool NeverHurry = false;
+    /// <summary>Whether the app watches if the pictures arrive in time, and lets the decoder skip ahead unless a film is far behind.</summary>
+    public const bool WatchesPace = false;
     /// <summary>What else libVLC must be told to decode without the graphics card.</summary>
     public const string? SoftwareDecoding = null;
 }

@@ -194,7 +194,7 @@ namespace VlcRedesign.Services
             .Replace("Explorer", OperatingSystem.IsMacOS() ? "Finder" : "the file manager")
             .Replace("Windows", Name);
 
-        public static readonly bool NeverHurry = true;
+        public static readonly bool WatchesPace = true;
 
         // Linux: the app weighs VA-API against the processor for each film (PlayerService.Decoder.cs), when there is a card to
         // ask. By name, because libVLC's own choice only knows the kind that draws into VLC's own window.

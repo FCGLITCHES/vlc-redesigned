@@ -45,6 +45,15 @@ shot ten
 counts
 wait 6000
 counts
+# After a jump the decoder used to go on leaving pictures out: half of them, in a film of 60 a second.
+open film60.mp4
+waitplaying 15000
+wait 1500
+seek 25000
+wait 2500
+counts
+wait 6000
+counts
 wait 500
 mark alive
 quit

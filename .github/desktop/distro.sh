@@ -28,7 +28,7 @@ fi
 mutter --headless --wayland --virtual-monitor 1920x1080@60 -- bash -c 'FFMPEG=/home/tester/ffmpeg/bin/ffmpeg LD_LIBRARY_PATH=/home/tester/ffmpeg/lib bash /home/tester/seen.sh "$out" film fullscreen window60 full60 > "$out/seen.txt" 2>&1 & /home/tester/player.AppImage /home/tester/Videos/film.mp4 > "$out/app.txt" 2>&1; echo \$? > "$out/code.txt"' 2> "$out/compositor.txt"
 X
 chmod +x /home/tester/run.sh
-timeout 155 su tester -s /bin/bash -c 'dbus-run-session -- /home/tester/run.sh' || true
+timeout 170 su tester -s /bin/bash -c 'dbus-run-session -- /home/tester/run.sh' || true
 . /etc/os-release; echo "== $PRETTY_NAME, $sound: ended with $(cat "$out/code.txt" 2>/dev/null || echo nothing)"
 grep -aE ' (counts|stats|shot|drawing|not on this|no libVLC|unhandled|script|MARK .*alive)' "$out/trace.log" | cut -c1-420 || true; grep -a 'PresentInterval\[' "$out/trace.log" | tail -12 | cut -c1-500 || true; tail -5 "$out/app.txt"
 grep -qa 'alive' "$out/trace.log" && grep -qa 'script done' "$out/trace.log" || { echo "the player did not survive"; exit 1; }
@@ -37,9 +37,9 @@ grep -qa 'alive' "$out/trace.log" && grep -qa 'script done' "$out/trace.log" || 
 cat "$out/seen.txt"
 # What the player says it drew, and what a recording of its window shows, in the window and in full screen.
 grep -a ' counts ' "$out/trace.log" | sed 's/.*presented=\([0-9]*\).*/\1/' | paste - - | { rate=30; n=0; while read -r a b; do
-  n=$((n + 1)); [ $n -lt 3 ] || rate=60; [ $n -lt 5 ] || rate=30
-  echo "the player: $((b - a)) of $((rate * 6)) pictures in six seconds"; [ $((b - a)) -ge $((rate * 6 - 3)) ] || bad=1
-done; [ -z "${bad:-}" ]; } || { echo "the player leaves pictures out"; exit 1; }
+  n=$((n + 1)); [ $n -lt 3 ] || rate=60; [ $n -lt 5 ] || rate=30; [ $n -lt 6 ] || rate=60
+  [ $n -lt 6 ] || echo "after a jump:"; echo "the player: $((b - a)) of $((rate * 6)) pictures in six seconds"; [ $((b - a)) -ge $((rate * 6 - 3)) ] || bad=1
+done; [ $n = 6 ] && [ -z "${bad:-}" ]; } || { echo "the player leaves pictures out"; exit 1; }
 [ "$(awk '/: seen/ && $3 >= 24' "$out/seen.txt" | wc -l)" = 4 ] || { echo "the film does not move as it should on the screen"; exit 1; }
 grep -q '^full60: every picture' "$out/seen.txt" || { echo "a film of 60 pictures a second is not shown whole"; exit 1; }
 [ -z "${silent:-}" ]

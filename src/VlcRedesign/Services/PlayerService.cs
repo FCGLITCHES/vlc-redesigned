@@ -963,10 +963,15 @@ public sealed partial class PlayerService : IDisposable
         // after a 600 ms stall: 13-14 pictures a second for as long as it played. Without it the late pictures are
         // dropped by the video output and playback is back to 60 within a second. Kept for software decoding, where
         // it is what lets an overloaded decoder catch up (tmp/validation/step07/stall-*). Asking for the graphics card does
-        // not mean it will decode: a kind of video it left to the processor before counts as software. Not on Linux and Mac: on
-        // an overloaded laptop it showed 1 picture of 10-bit 4K in six seconds, and without it 104 (2027-01-02).
-        if (SystemFeatures.NeverHurry || (_hardwareActive && !(VideoColor.Known(path) is { } seen && ProcessorKinds.Contains(seen.Kind)))) media.AddOption(":no-avcodec-hurry-up");
+        // not mean it will decode: a kind of video it left to the processor before counts as software.
+        // Without it, though, every jump leaves the decoder skipping the pictures nothing else is made from, as only hurry-up
+        // resets that: 31 of 60 a second (2027-01-02). So Linux and Mac keep it, where stalls of up to 2 s did no harm, but
+        // for a film that is far too much for the computer (see OnJudge).
+        if (reason != PlayReason.Reload) _overloaded = null;
+        _choosing = choose;
+        if (_overloaded == path || (!SystemFeatures.WatchesPace && _hardwareActive && !(VideoColor.Known(path) is { } seen && ProcessorKinds.Contains(seen.Kind)))) media.AddOption(":no-avcodec-hurry-up");
         LightenDecoding(media, path);
+        if (SystemFeatures.WatchesPace && !choose && _overloaded != path) { (_judged, _judgeTick, _farBehind) = (path, 0, 0); _judge.Start(); }
         _hardwareDecoder = null;
         _offCard = false;
         VideoTrackInfo = null;

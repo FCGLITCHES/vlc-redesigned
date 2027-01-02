@@ -7,6 +7,7 @@
 - **Films move.** In 1.1.0 and 1.1.1 the picture was only drawn again when something else in the window changed, so a film could show one picture every few seconds.
 - **60 pictures a second stay 60.** The film no longer waits for the rest of the window, so a menu or a busy moment doesn't hold it up, and a picture that couldn't be drawn in time is shown next instead of being lost.
 - **Much less work per picture on Macs with Apple silicon**, and on older PCs without AVX2. The fast colour conversion only ran on newer Intel and AMD processors.
+- **Smooth after a jump as well.** After moving in a film, or opening it where you left off, up to half the pictures were left out for as long as it played.
 - **No crash when closing** while something plays, which happened now and then.
 - On Mac, turning hardware decoding off in Settings now does that.
 - **No crash on a file that can't be played.** The app closed as soon as libVLC had an error to report.
