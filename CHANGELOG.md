@@ -13,7 +13,7 @@
 - **Android: more streams play.** Links with a name and password in them, and those that lead from http to https, were refused.
 - **Android: a second try when the phone's decoder gives up**, with Android's own decoder, from where the film stopped.
 - **Android: errors in plain words**, such as "There is nothing at this address any more".
-- **Telemetry also says what it runs on**: processor, graphics card and driver, memory, screen, language, and the make and model of a phone or TV, because many faults happen on one kind of device only. Those who already have the app are told once before it's sent, with a button to turn telemetry off. It also notices when the app closed by itself.
+- **Telemetry also says what it runs on**: processor, graphics card and driver, memory, screen, language, and the make and model of a phone or TV, because many faults happen on one kind of device only. Those who already have the app are told once before it's sent, with a button to turn telemetry off. It also notices when the app closed by itself, and which part was used last.
 
 ## 1.2.0 (Windows, Mac and Linux)
 

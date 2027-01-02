@@ -47,6 +47,7 @@ object Usage {
     private var device: JSONObject? = null // left out until the user has been told about it
     private var entered = 0L
     private var lastUsed: String? = null
+    private var saving = false
     private val name = Regex("[a-z0-9][a-z0-9.-]{0,39}")
 
     /** Follows the setting: starts counting, or stops and forgets everything not yet sent and the random number. */
@@ -82,7 +83,19 @@ object Usage {
         val r = report ?: return
         if (event !in r.events && (r.events.size >= 200 || !name.matches(event))) return
         r.events[event] = minOf(10_000, (r.events[event] ?: 0) + 1)
-        lastUsed = event
+        if (event != "library-empty") lastUsed = event // that one is found, not used
+        saveSoon()
+    }
+
+    /** An app that ends in a decoder doesn't get to save: what led to it has to be in the file by then. */
+    @Synchronized
+    private fun saveSoon() {
+        if (saving) return
+        saving = true
+        worker.schedule({
+            synchronized(this) { saving = false }
+            save()
+        }, 3, TimeUnit.SECONDS)
     }
 
     /** A file or stream that would not play: the player's own name for the reason, and the kind of file. */
@@ -110,6 +123,7 @@ object Usage {
         val r = report ?: return
         val known = r.errors.firstOrNull { it.type == p.type && it.fatal == p.fatal && it.at == p.at }
         if (known != null) known.n = minOf(10_000, known.n + p.n) else if (r.errors.size < 20) r.errors += p
+        saveSoon()
     }
 
     /** The app is on the screen. */
@@ -139,13 +153,16 @@ object Usage {
         val since = seen.getLong("ended", 0)
         val all = app.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 10)
         seen.edit { putLong("ended", maxOf(since, all.maxOfOrNull { it.timestamp } ?: System.currentTimeMillis())) }
+        val last = synchronized(this) { lastUsed.also { lastUsed = null } }
         if (since == 0L) return
         val inUse = ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
+        var bad = false
         for (end in all) if (end.timestamp > since) when {
-            end.reason == ApplicationExitInfo.REASON_CRASH_NATIVE -> count("ended.badly")
-            end.reason == ApplicationExitInfo.REASON_ANR -> count("ended.frozen")
-            end.reason == ApplicationExitInfo.REASON_LOW_MEMORY && end.importance <= inUse -> count("ended.memory")
+            end.reason == ApplicationExitInfo.REASON_CRASH_NATIVE -> { count("ended.badly"); bad = true }
+            end.reason == ApplicationExitInfo.REASON_ANR -> { count("ended.frozen"); bad = true }
+            end.reason == ApplicationExitInfo.REASON_LOW_MEMORY && end.importance <= inUse -> { count("ended.memory"); bad = true }
         }
+        if (bad && last != null) count("last.$last")
         synchronized(this) { lastUsed = null }
     }
 
@@ -178,12 +195,14 @@ object Usage {
 
     private fun json(r: Report) = JSONObject()
         .put("id", r.id)
+        .put("last", lastUsed)
         .put("events", JSONObject(r.events as Map<*, *>))
         .put("errors", JSONArray(r.errors.map { JSONObject().put("type", it.type).put("at", JSONArray(it.at)).put("n", it.n).put("fatal", it.fatal) }))
 
     private fun load(): Report? = runCatching {
         if (!file.exists()) return null
         val o = JSONObject(file.readText())
+        lastUsed = o.optString("last").ifEmpty { null }
         Report(o.getString("id")).apply {
             o.getJSONObject("events").let { e -> e.keys().forEach { events[it] = e.getInt(it) } }
             o.getJSONArray("errors").let { a ->
@@ -204,7 +223,7 @@ object Usage {
         }
         val about = synchronized(this) { device }
         val body = json(sent)
-            .apply { if (about != null) put("device", about) }
+            .apply { remove("last"); if (about != null) put("device", about) }
             .put("platform", if (app.isTelevision()) "tv" else "android")
             .put("version", BuildConfig.VERSION_NAME)
             .put("os", "Android ${Build.VERSION.RELEASE}".replace(Regex("[^A-Za-z0-9 ._-]"), "").take(40))

@@ -29,6 +29,8 @@ public static partial class Usage
         public string Id { get; set; } = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
         public Dictionary<string, int> Events { get; set; } = new();
         public List<Problem> Errors { get; set; } = [];
+        /// <summary>The part used last, kept for when the app ends without a chance to say so.</summary>
+        public string? Last { get; set; }
     }
 
     private sealed class Problem
@@ -46,7 +48,7 @@ public static partial class Usage
     private static Timer? _timer;
     private static bool _watching;
     private static Dictionary<string, object>? _device;
-    private static string? _last;
+    private static bool _saving;
     private static readonly Stopwatch Open = new();
 
     /// <summary>The user has been told that it says what the computer is, which 1.2.0 didn't do. Until then that is left out.</summary>
@@ -85,8 +87,17 @@ public static partial class Usage
         {
             if (_report == null || _report.Events.Count >= 200 || !Name().IsMatch(name)) return;
             _report.Events[name] = Math.Min(10000, _report.Events.GetValueOrDefault(name) + 1);
-            _last = name;
+            _report.Last = name;
+            SaveSoon();
         }
+    }
+
+    // An app that ends in a driver doesn't get to save: what led to it has to be on the disk by then.
+    private static void SaveSoon()
+    {
+        if (_saving) return;
+        _saving = true;
+        Task.Delay(3000).ContinueWith(_ => { lock (Gate) { _saving = false; Save(); } }, TaskScheduler.Default);
     }
 
     // A file that is there while the app runs. One left behind by an app that is gone means it never closed properly, which is
@@ -98,16 +109,22 @@ public static partial class Usage
         try
         {
             Directory.CreateDirectory(AppSettings.Folder);
+            var last = _report!.Last;
             var started = DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64);
             foreach (var file in Directory.GetFiles(AppSettings.Folder, "running-*"))
             {
                 if (!int.TryParse(Path.GetFileName(file).AsSpan(8), out int id) || id == Environment.ProcessId || Runs(id)) continue;
                 // Older than the computer's last start: it was switched off with the app open.
-                if (File.GetLastWriteTimeUtc(file) > started) Count("ended.badly");
+                if (File.GetLastWriteTimeUtc(file) > started)
+                {
+                    Count("ended.badly");
+                    if (last != null) Count("last." + last);
+                    last = null;
+                }
                 File.Delete(file);
             }
             File.WriteAllText(Marker(Environment.ProcessId), "");
-            _last = null;
+            _report.Last = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
 
@@ -137,6 +154,7 @@ public static partial class Usage
             if (_report == null) return;
             if (_report.Errors.FirstOrDefault(p => p.Type == type && p.Fatal == fatal && p.At.SequenceEqual(at)) is { } known) { known.N = Math.Min(10000, known.N + 1); return; }
             if (_report.Errors.Count < 20) _report.Errors.Add(new Problem { Type = type, At = at, Fatal = fatal, N = 1 });
+            SaveSoon();
         }
     }
 
@@ -177,9 +195,10 @@ public static partial class Usage
         lock (Gate)
         {
             if (_report == null) return;
-            var last = _last;
+            var last = _report.Last;
             Count("session." + Open.Elapsed.TotalMinutes switch { < 1 => "under-1m", < 10 => "1-10m", < 60 => "10-60m", _ => "over-1h" });
             if (last != null) Count("last." + last);
+            _report.Last = null;
         }
         Save();
         try { Task.Run(Send).Wait(1500); } catch (AggregateException) { }
@@ -192,7 +211,7 @@ public static partial class Usage
         {
             if (_report == null) return;
             sent = _report;
-            _report = new Report { Id = sent.Id };
+            _report = new Report { Id = sent.Id, Last = sent.Last };
         }
         bool ok = false;
         try
