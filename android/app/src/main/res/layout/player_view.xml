@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- TextureView surface so the player can grab snapshots and apply colour adjustments. -->
+<!-- The film goes straight to the screen. See player_view_drawn for when the app has to draw it. -->
 <androidx.media3.ui.PlayerView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    app:surface_type="texture_view"
+    app:surface_type="surface_view"
     app:use_controller="false"
     app:shutter_background_color="#000000"
     app:keep_content_on_player_reset="true" />
