@@ -122,7 +122,8 @@ public sealed partial class VideoSurface
         lock (_copyLock)
         {
             if (_bitmap == null || _bitmapGeneration < 0 || _film == IntPtr.Zero || _filmGeneration != _bitmapGeneration || _filmNumber == _bitmapNumber) return;
-            _bitmap.WritePixels(new Int32Rect(0, 0, _filmWidth, _filmHeight), _film, _filmPitch * _filmHeight, _filmPitch);
+            if (_filmRaw is { } raw) _bitmap.WritePixels(new Int32Rect(0, 0, _filmWidth, _filmHeight), Unpack(raw), _filmPitch, 0);
+            else _bitmap.WritePixels(new Int32Rect(0, 0, _filmWidth, _filmHeight), _film, _filmPitch * _filmHeight, _filmPitch);
             _bitmapNumber = _filmNumber;
         }
     }
@@ -177,6 +178,7 @@ public sealed partial class VideoSurface
                 _shown = _readyQueue.Dequeue();
                 waiting = _readyQueue.Count;
                 _film = _buffers[_shown];
+                _filmRaw = _bufferRaw[_shown];
                 (_filmWidth, _filmHeight, _filmPitch, _filmGeneration) = (_layout.Width, _layout.Height, _layout.Pitch, _generation);
                 _filmStamp = _bufferStamp[_shown];
                 _filmNumber++;
@@ -196,7 +198,8 @@ public sealed partial class VideoSurface
         // Pictures of layers that are gone: a texture is only freed while the graphics card is ours to talk to.
         private static readonly ConcurrentQueue<SKImage> Old = new();
 
-        private SKImage? _image;
+        private SKImage? _image, _tint;   // the picture; or its luma, with the colour pairs beside it
+        private ColorTransform? _color;
         private GRContext? _imageOn;
         private long _number = -1, _lastDrawn, _taken;
         private bool _undrawn, _unseen, _asleep;
@@ -273,6 +276,7 @@ public sealed partial class VideoSurface
             long t0 = Stopwatch.GetTimestamp();
             using var lease = skia.Lease();
             while (Old.TryDequeue(out var old)) old.Dispose();
+            CardColours.Look(lease);
             if (Image(lease.GrContext) is not { } image) return;
 
             var canvas = lease.SkCanvas;
@@ -287,7 +291,8 @@ public sealed partial class VideoSurface
             if (look.FlipH || look.FlipV) canvas.Scale(look.FlipH ? -1 : 1, look.FlipV ? -1 : 1);
             if (look.Cut != look.Picture) canvas.ClipRect(look.Cut, SKClipOperation.Intersect, true);
             using (var paint = new SKPaint { Color = SKColors.White.WithAlpha((byte)Math.Clamp(lease.CurrentOpacity * 255, 0, 255)) })
-                canvas.DrawImage(image, look.Picture, new SKSamplingOptions(SKFilterMode.Linear), paint);
+                if (_tint != null) CardColours.Draw(canvas, image, _tint, _color!, look.Picture, paint);
+                else canvas.DrawImage(image, look.Picture, new SKSamplingOptions(SKFilterMode.Linear), paint);
             canvas.Restore();
 
             if (!_undrawn) return;
@@ -308,9 +313,20 @@ public sealed partial class VideoSurface
         {
             if (_image != null && _number == surface._filmNumber && ReferenceEquals(_imageOn, card)) return _image;
             _image?.Dispose();
-            _image = null;
+            _tint?.Dispose();
+            _image = _tint = null;
             var info = new SKImageInfo(surface._filmWidth, surface._filmHeight, SKColorType.Bgra8888, SKAlphaType.Opaque);
-            var image = SKImage.FromPixels(info, surface._film, surface._filmPitch);
+            SKImage? image;
+            if (surface._filmRaw is { } raw)
+            {
+                if (card != null && CardColours.Upload(card, surface._film, raw.Layout) is var (luma, tint))
+                {
+                    (_image, _tint, _color, _imageOn, _number) = (luma, tint, raw.Color, card, surface._filmNumber);
+                    return _image;
+                }
+                image = SKImage.FromPixelCopy(info, surface.Unpack(raw), surface._filmPitch);
+            }
+            else image = SKImage.FromPixels(info, surface._film, surface._filmPitch);
             if (image != null && card != null && image.ToTextureImage(card) is { } texture)
             {
                 image.Dispose();
@@ -323,7 +339,8 @@ public sealed partial class VideoSurface
         private void DropImage()
         {
             if (_image != null) Old.Enqueue(_image);
-            _image = null;
+            if (_tint != null) Old.Enqueue(_tint);
+            _image = _tint = null;
         }
     }
 

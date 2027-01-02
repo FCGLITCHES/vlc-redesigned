@@ -113,6 +113,9 @@ public sealed partial class VideoSurface : DrawnElement
     private static (int Width, int Height) OutputLimit(int width, int height, bool effects, double rate)
     {
         var display = DisplayLimit();
+#if DESKTOP_PORT
+        if (!effects && CardColours.FullDetail) return display; // the processor only copies
+#endif
         var (ow, oh) = FrameLayout.OutputSize(width, height, display.Width, display.Height);
         if (VideoRoute.AboveFullHd(ow, oh) && (effects || rate <= 0 || (double)ow * oh * rate > PixelRateBudget))
             return width >= height ? (1920, 1080) : (1080, 1920);
@@ -592,6 +595,9 @@ public sealed partial class VideoSurface : DrawnElement
         _queue.CompleteAdding();
         _convertThread.Join(2000);
         _converter.Dispose();
+#if DESKTOP_PORT
+        _pictures?.Dispose();
+#endif
         lock (_convertLock)
         lock (_copyLock)
         lock (_sync) FreeBuffers();
@@ -1235,10 +1241,19 @@ public sealed partial class VideoSurface : DrawnElement
                 var effects = _effects;
                 _convertedLook = (color, effects);
                 uint seed = (uint)Interlocked.Read(ref _serial);
-                bool ok = true, queued = false;
+                bool ok = true, queued = false, verify = Diagnostics.Verify;
+#if DESKTOP_PORT
+                Raw? raw = null;
+#endif
                 try
                 {
                     _converter.Dovi = layout.Deep && !layout.Planar && _dovi is { } track ? track.At(Clock?.Invoke() ?? 0) ?? DoviMapping.Default : null;
+#if DESKTOP_PORT
+                    raw = RawFor(layout, color, effects);
+                    verify &= raw == null;
+                    if (raw != null) _converter.Pack(layout, raw.Layout, _decodes[index], _buffers[target]);
+                    else
+#endif
                     _converter.Run(layout, _decodes[index], _buffers[target], _scratch, _lumaPlane, color, effects, seed);
                 }
                 catch (InvalidOperationException ex)
@@ -1247,7 +1262,7 @@ public sealed partial class VideoSurface : DrawnElement
                     Diagnostics.Note("convert failed: " + ex.InnerException?.Message);
                 }
                 Diagnostics.Time(Stage.ConvertTotal, Stopwatch.GetTimestamp() - t0);
-                if (ok && Diagnostics.Verify && _verifyOut != IntPtr.Zero && seed % 30 == 0)
+                if (ok && verify && _verifyOut != IntPtr.Zero && seed % 30 == 0)
                     VerifyFrame(layout, index, target, color, effects, seed);
 
                 lock (_sync)
@@ -1294,6 +1309,9 @@ public sealed partial class VideoSurface : DrawnElement
                         }
                         _readyQueue.Enqueue(target);
                         _bufferStamp[target] = _slotStamp[index];
+#if DESKTOP_PORT
+                        _bufferRaw[target] = raw;
+#endif
                         queued = true;
                         Interlocked.Increment(ref _serial);
                         if (refresh) Diagnostics.Count(Counter.Refreshes);

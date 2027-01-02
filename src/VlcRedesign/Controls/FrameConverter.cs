@@ -66,6 +66,18 @@ internal sealed class FrameLayout
     }
 
     private static int Align(int v, int a) => (v + a - 1) / a * a;
+
+    /// <summary>The same picture with only its visible part in the buffer, eight bits a sample (see FrameConverter.Pack).</summary>
+    public FrameLayout Packed()
+    {
+        int pitch = Align(SourceWidth, 64);
+        return new FrameLayout
+        {
+            SourceWidth = SourceWidth, SourceHeight = SourceHeight, DecodePitch = pitch, DecodeRows = SourceHeight, UvOffset = pitch * SourceHeight,
+            DecodeSize = pitch * SourceHeight * 3 / 2 + 64,
+            Width = Width, Height = Height, Pitch = Pitch, OutputRows = OutputRows, Exact = Exact, Columns = Columns, Rows = Rows,
+        };
+    }
 }
 
 /// <summary>
@@ -76,7 +88,7 @@ internal sealed class FrameLayout
 internal sealed unsafe partial class FrameConverter : IDisposable
 {
     public const int MaxWorkers = 6;
-    private enum Phase { Convert, Luma, Effects }
+    private enum Phase { Convert, Luma, Effects, Pack }
 
     private readonly Thread[] _helpers;
     private readonly SemaphoreSlim _go = new(0);
@@ -219,7 +231,7 @@ internal sealed unsafe partial class FrameConverter : IDisposable
     {
         try
         {
-            int band, height = _l.Height;
+            int band, height = _phase == Phase.Pack ? _l.SourceHeight : _l.Height;
             while ((band = Interlocked.Increment(ref _nextBand) - 1) < _bandCount)
             {
                 int first = (int)((long)height * band / _bandCount), last = (int)((long)height * (band + 1) / _bandCount);
@@ -227,6 +239,7 @@ internal sealed unsafe partial class FrameConverter : IDisposable
                 {
                     case Phase.Convert: ConvertRows(first, last); break;
                     case Phase.Luma: LumaRows(first, last); break;
+                    case Phase.Pack: PackRows(first, last); break;
                     default: EffectRows(first, last); break;
                 }
             }
