@@ -1,5 +1,7 @@
 # Changelog
 
+Enjoying the player? [A small tip](https://vlc.youssefbenaida.com/donate?ref=changelog-github) helps me maintain it.
+
 ## Next version
 
 - **10-bit films with an effect take half the work on Windows.** Turned, sharpened or reversed, 4K at 60 pictures a second came at 41 to 48 and now stays at 60.
@@ -42,7 +44,7 @@
 **New**
 
 - **Updates from inside the app.** When there is a new version, a button downloads it, checks it and restarts. It is also in About.
-- **Donate**, in About and the menu.
+- **A way to leave a tip**, in About and the menu.
 - **Telemetry**, on by default. The first start says so before anything is sent, and you can turn it off there or in the settings. It counts which parts are used and where errors happen, never what you play.
 
 **Better pictures on Windows**
@@ -68,7 +70,7 @@
 - **Streams from your own network work on Android 17**, which blocks them until you allow it. The app now asks when you open one.
 - **Films take less work.** They go straight to the screen now. The app used to draw every picture once more, and still does while you turn, flip or recolour one.
 - **Snapshots have the film's full size** instead of the size it has on your screen.
-- An **About** page, with **Donate**.
+- An **About** page, with a way to **leave a tip**.
 - **Telemetry**, on by default, with the same notice first and a switch in the settings.
 
 ## 1.1.1 (Windows, Mac and Linux)
