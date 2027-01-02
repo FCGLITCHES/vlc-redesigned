@@ -347,7 +347,7 @@ public sealed partial class PlayerService : IDisposable
         });
         _player.Paused += (_, _) => Post(() => SetState(PlaybackState.Paused));
         // A new video output: re-attach (or drop) the native colour filter, which libVLC keeps per output.
-        _player.Vout += (_, e) => { if (e.Count > 0) Post(ApplyNativeAdjust); };
+        _player.Vout += (_, e) => { if (e.Count > 0) Post(() => ApplyNativeAdjust(true)); };
         _player.Muted += (_, _) => Post(() => OnOutputMute(true));
         _player.Unmuted += (_, _) => Post(() => OnOutputMute(false));
         _player.Stopped += (_, _) => Post(() =>
@@ -1755,7 +1755,7 @@ public sealed partial class PlayerService : IDisposable
     /// The native route draws without the app's converter, so colour filters go to libVLC's "adjust" filter instead, live.
     /// libVLC attaches it to the current video output only, so this runs again for each new output (the Vout event).
     /// </summary>
-    private void ApplyNativeAdjust()
+    private void ApplyNativeAdjust(bool newOutput = false)
     {
         var a = _adjust;
         // On the card until the film has been opened again for the processor (see RefreshRoute).
@@ -1773,6 +1773,9 @@ public sealed partial class PlayerService : IDisposable
                 _player.SetAdjustFloat(VideoAdjustOption.Saturation, a.Saturation);
                 _player.SetAdjustFloat(VideoAdjustOption.Gamma, a.Gamma);
             }
+            // Said before the output was there, libVLC only remembers it and takes the next "on" for no change: a film opened
+            // with settings already saved could come up without them.
+            if (want && newOutput) _player.SetAdjustInt(VideoAdjustOption.Enable, 0);
             _player.SetAdjustInt(VideoAdjustOption.Enable, want ? 1 : 0);
             Diagnostics.Note($"native adjust {(want ? "on" : "off")} hue={a.Hue} brightness={a.Brightness} contrast={a.Contrast} saturation={a.Saturation} gamma={a.Gamma}");
         });
