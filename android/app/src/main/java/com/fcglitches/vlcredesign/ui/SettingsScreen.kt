@@ -147,7 +147,7 @@ fun SettingsScreen(vm: AppViewModel, padding: PaddingValues) {
                     Counter(u.playlists.size, "playlists", Modifier.weight(1f))
                     Counter(u.favorites.size, "favorites", Modifier.weight(1f))
                 }
-                SettingRow("Telemetry", detail = "Sends which parts of the app you use and where it fails. Never file names, links or searches.") {
+                SettingRow("Telemetry", detail = "Sends which parts of the app you use, where it fails and on what kind of device. Never file names, links or searches.") {
                     VlcToggle(s.telemetry, { vm.setTelemetry(it) })
                 }
                 SettingRow("History", detail = "What you played and when") {

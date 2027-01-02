@@ -56,6 +56,7 @@ public partial class App : Avalonia.Application
             }
             Services.Diagnostics.Mark("MainWindow constructed");
             desktop.MainWindow = window;
+            Microsoft.Win32.CommonDialog.Failed += window.TellPickerFailed;
             if (args.Length > 0) window.OpenPaths(args);
             window.Show();
             Services.Diagnostics.Mark("window shown");

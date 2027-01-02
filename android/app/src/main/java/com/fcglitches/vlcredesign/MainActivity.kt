@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
         }
 
         lifecycle.addObserver(LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) Updater.daily(this)
+            if (event == Lifecycle.Event.ON_START) { Updater.daily(this); Usage.enter() }
             if (event != Lifecycle.Event.ON_STOP || isChangingConfigurations) return@LifecycleEventObserver
             // Closing the floating window stops the activity: that means "stop watching".
             // With background play off, leaving the app (home, app switch, screen off) pauses too.

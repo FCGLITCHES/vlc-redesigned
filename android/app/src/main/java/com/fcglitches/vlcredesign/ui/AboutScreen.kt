@@ -99,19 +99,22 @@ internal fun UpdateStrip(vm: AppViewModel) {
     }
 }
 
-/** Shown once, before anything is sent. Leaving it any way but OK turns telemetry off. */
+/** Shown once, before anything is sent, and once more to those who had it before it said what the device is. Leaving it any way but OK turns telemetry off. */
 @Composable
 internal fun TelemetryNotice(vm: AppViewModel) {
     val open = rememberLinks(vm)
+    val again = vm.settings.telemetryShown
     VlcDialog(
-        title = "Telemetry is on",
+        title = if (again) "Telemetry now includes your device" else "Telemetry is on",
         onDismiss = { vm.setTelemetry(false) },
         confirmLabel = "OK",
         onConfirm = { vm.setTelemetry(true) },
         dismissLabel = "Turn off",
     ) {
         Text(
-            "The app counts which parts of it are used and where errors happen, so I can see what to fix first. It's anonymous, and never includes the names of your files, what you watch, links or searches.",
+            (if (again) "Many problems happen on only one kind of phone or TV, so from this version on the app also sends its make and model, processor, memory, screen and language."
+            else "The app counts which parts of it are used, where errors happen and on what kind of device, so I can see what to fix first.") +
+                " It's anonymous, and never includes the names of your files, what you watch, links or searches.",
             style = MaterialTheme.typography.bodyMedium, color = Vlc.Fg2,
         )
         Spacer(Modifier.height(12.dp))

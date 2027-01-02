@@ -4,6 +4,13 @@
 
 - **10-bit films with an effect take half the work on Windows.** Turned, sharpened or reversed, 4K at 60 pictures a second came at 41 to 48 and now stays at 60.
 - **Films go on after the app stood still.** With an effect on, a 10-bit film could stay frozen or slow after the whole app had been suspended.
+- **A file window that doesn't open says why.** On a Linux desktop without a file picker for apps, Open File looked like a button that does nothing. Files on a server opened in the file manager now play too.
+- **A folder with nothing to play in it says so** instead of doing nothing.
+- **Android: TV and radio lists open.** An .m3u or .pls link with many channels failed as "manifest malformed"; now its channels go in the queue. Streams without a file ending are recognised as well.
+- **Android: more streams play.** Links with a name and password in them, and those that lead from http to https, were refused.
+- **Android: a second try when the phone's decoder gives up**, with Android's own decoder, from where the film stopped.
+- **Android: errors in plain words**, such as "There is nothing at this address any more".
+- **Telemetry also says what it runs on**: processor, graphics card and driver, memory, screen, language, and the make and model of a phone or TV, because many faults happen on one kind of device only. Those who already have the app are told once before it's sent, with a button to turn telemetry off. It also notices when the app closed by itself.
 
 ## 1.2.0 (Windows, Mac and Linux)
 

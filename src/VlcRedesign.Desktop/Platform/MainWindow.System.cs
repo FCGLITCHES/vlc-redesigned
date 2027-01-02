@@ -17,6 +17,9 @@ namespace VlcRedesign;
 /// <summary>What the window asks of Linux and macOS: coming to the front, covering a screen, its frame, its own numbers.</summary>
 public partial class MainWindow
 {
+    /// <summary>A file window that didn't open used to look like a button that does nothing.</summary>
+    internal void TellPickerFailed(string title, string body) => ShowToast("ui-info", title, body);
+
     public void TakeForeground()
     {
         if (!BackgroundRun) Activate();

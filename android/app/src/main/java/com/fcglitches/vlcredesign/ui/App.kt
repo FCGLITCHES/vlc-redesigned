@@ -115,6 +115,7 @@ fun App(vm: AppViewModel) {
     val localNetwork = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.onLocalNetwork(it) }
     LaunchedEffect(vm.afterLocalNetwork) { if (vm.afterLocalNetwork != null) localNetwork.launch(Manifest.permission.ACCESS_LOCAL_NETWORK) }
     val openDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) Usage.count("open-files.cancelled")
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             vm.playExternal(uri, null)
@@ -210,7 +211,7 @@ fun App(vm: AppViewModel) {
         vm.addToPlaylist?.let { AddToPlaylistDialog(vm, it) }
         if (vm.showStreamDialog) StreamDialog(vm)
         vm.address?.let { AddressDialog(it) { vm.address = null } }
-        if (!vm.settings.telemetryShown && vm.hasPermission && !vm.playerOpen) TelemetryNotice(vm)
+        if ((!vm.settings.telemetryShown || (vm.settings.telemetry && !vm.settings.telemetryDeviceShown)) && vm.hasPermission && !vm.playerOpen) TelemetryNotice(vm)
         AppToast(vm, Modifier.align(Alignment.BottomCenter))
     }
 }
