@@ -75,6 +75,12 @@ public sealed partial class PlayerService : IDisposable
             RouteChanging?.Invoke(false);
             Reload();
         }
+        else if (NativeOutput && (AdjustOffCard ? OnCard : _offCard))
+        {
+            Diagnostics.Note($"picture settings {(AdjustOffCard ? "on: the processor decodes" : "off: back to the graphics card")}");
+            RouteChanging?.Invoke(true);
+            Reload();
+        }
         return true;
     }
 
@@ -961,6 +967,7 @@ public sealed partial class PlayerService : IDisposable
         if (SystemFeatures.NeverHurry || (_hardwareActive && !(VideoColor.Known(path) is { } seen && ProcessorKinds.Contains(seen.Kind)))) media.AddOption(":no-avcodec-hurry-up");
         LightenDecoding(media, path);
         _hardwareDecoder = null;
+        _offCard = false;
         VideoTrackInfo = null;
         AudioTrackInfo = null;
         ItemOpenedTick = Environment.TickCount64;
@@ -995,6 +1002,8 @@ public sealed partial class PlayerService : IDisposable
         }
         int openingGeneration = _generation;
         string hdrMode = HdrMode;
+        // With a colour filter on, a kept output showed the next video without it when the processor decoded (2027-01-02).
+        bool reuse = ReuseOutput && !Adjusted;
         // The size read while the app was starting (the file it was launched with).
         if (!_videoDimensions.ContainsKey(path) && Warmup.VideoSize(path, wait: false) is { } warm) _videoDimensions[path] = warm;
         // What this item's frames should measure, for the surface's format callback; unknown until read below.
@@ -1022,10 +1031,8 @@ public sealed partial class PlayerService : IDisposable
             if (requestNative && !native) _nativeFailures.Add(path);
             if (native)
             {
-                // Subtitle compositing belongs to the native output and does not require a software decoder.
-                media.AddOption(chosen ?? ":avcodec-hw=" + SystemFeatures.HardwareDecoder);
+                DecodeForNative(media, chosen);
                 SetOutputHdrMode(hdrMode);
-                _hardwareActive = chosen != ":avcodec-hw=none";
                 UseOneThread(media, path);
                 _nativeStartup.Start();
             }
@@ -1036,7 +1043,7 @@ public sealed partial class PlayerService : IDisposable
                 // From one GPU-drawn video to the next, libVLC keeps its output (window, device, swap chain) and the
                 // next video draws into it, as in VLC's own playlist: taking it down and making it again was about
                 // 200 ms of every switch (2026-12-07). Any other change tears the old output down first (see below).
-                if (native && _liveNativeOutput == target && ReuseOutput && _liveHdrMode == hdrMode) Diagnostics.Mark("transport: output kept");
+                if (native && _liveNativeOutput == target && reuse && _liveHdrMode == hdrMode) Diagnostics.Mark("transport: output kept");
                 else
                 {
                     _player.Stop();
@@ -1089,7 +1096,7 @@ public sealed partial class PlayerService : IDisposable
             }
             // A GPU output that is drawing stays until the route for this item is known: the next video draws into
             // it (see the direct path above), and it is taken down below when the item needs something else.
-            bool kept = ReuseOutput && _liveNativeOutput != IntPtr.Zero && _liveHdrMode == hdrMode;
+            bool kept = reuse && _liveNativeOutput != IntPtr.Zero && _liveHdrMode == hdrMode;
             if (!kept)
             {
                 _player.Stop();
@@ -1130,10 +1137,8 @@ public sealed partial class PlayerService : IDisposable
                 if (requestNative && !NativeOutput) _nativeFailures.Add(path);
                 if (NativeOutput)
                 {
-                    // Subtitle compositing belongs to the native output and does not require a software decoder.
-                    media.AddOption(chosen ?? ":avcodec-hw=" + SystemFeatures.HardwareDecoder);
+                    DecodeForNative(media, chosen);
                     SetOutputHdrMode(hdrMode);
-                    _hardwareActive = chosen != ":avcodec-hw=none";
                     UseOneThread(media, path);
                     _nativeStartup.Start();
                 }
@@ -1724,16 +1729,38 @@ public sealed partial class PlayerService : IDisposable
 
     private (float Hue, float Brightness, float Contrast, float Saturation, float Gamma) _adjust = (0, 1, 1, 1, 1);
     private bool _nativeAdjustOn;
+    private bool _offCard; // the processor decodes the current item because of the picture settings
+
+    private bool Adjusted => _adjust is not (0, 1, 1, 1, 1);
+
+    /// <summary>The colours are changed, and the graphics card has no filter for that we trust (see <see cref="PictureAdjust"/>).</summary>
+    private bool AdjustOffCard => Adjusted;
+
+    /// <summary>The graphics card decodes the current item, by libVLC's own word, so its pictures never leave the card.</summary>
+    private bool OnCard => _hardwareActive && _hardwareDecoder != null;
+
+    // UI thread. Which decoder an item gets on the GPU route. Subtitles are drawn by the output there and don't need the processor;
+    // changed colours do. Through the converter they would cost less for a 4K60 film, but that holds it to 1080p and doesn't map HDR.
+    private void DecodeForNative(Media media, string? chosen)
+    {
+        const string None = ":avcodec-hw=none";
+        _offCard = AdjustOffCard && chosen != None;
+        _hardwareActive = !_offCard && chosen != None;
+        media.AddOption(_offCard ? None : chosen ?? ":avcodec-hw=" + SystemFeatures.HardwareDecoder);
+        if (_offCard) media.AddOption(":avcodec-hurry-up");
+        WatchDecoder(_hardwareActive);
+    }
 
     /// <summary>
-    /// The native route draws without the app's converter, so colour filters go to libVLC's "adjust" filter instead;
-    /// on Direct3D 11 surfaces that is the GPU video processor (d3d11_filters), live, with no reload and no copy back.
+    /// The native route draws without the app's converter, so colour filters go to libVLC's "adjust" filter instead, live.
     /// libVLC attaches it to the current video output only, so this runs again for each new output (the Vout event).
     /// </summary>
     private void ApplyNativeAdjust()
     {
         var a = _adjust;
-        bool want = NativeOutput && !(a.Hue == 0 && a.Brightness == 1 && a.Contrast == 1 && a.Saturation == 1 && a.Gamma == 1);
+        // On the card until the film has been opened again for the processor (see RefreshRoute).
+        bool want = NativeOutput && Adjusted && !OnCard;
+        if (want) (a.Hue, a.Brightness, a.Contrast, a.Gamma) = PictureAdjust.ForProcessor(a.Hue, a.Brightness, a.Contrast, a.Gamma, Current is { } path && VideoColor.Known(path) is { FullRange: true });
         if (!want && !_nativeAdjustOn) return;
         _nativeAdjustOn = want;
         Send(() =>
