@@ -32,6 +32,7 @@
 
 - **Camera .mov files and ProRes play smoothly.** 10 and 12-bit 4:2:2 and 4:4:4 video showed about 7 of 60 pictures a second, as it does in VLC 3. It now plays at full speed, 4K60 included, with the right colours and contrast. 8-bit 4K60 screen recordings in 4:2:2 and 4:4:4, which reached 20 to 32, play at full speed as well.
 - **Brightness, contrast, saturation, hue and gamma give the right colours.** With the graphics card decoding, one of them was enough to turn 10-bit films solid green on a Radeon. 8-bit films got other colours than the setting asks for, and gamma did nothing. The graphics card still does the work, also for 4K60, and where it can't, the processor decodes the film while one of them is on.
+- **Videos from phones and webcams no longer get too much contrast.** Many of them use the full range of brightness, which libVLC 3 stretched once more: the darkest and brightest parts were lost. On a chart of 24 colours the largest error went from 18 to 4 steps of 255.
 - Picture settings saved from last time are on the first film too. It used to open without them.
 - **More accurate colours on HDR screens.** libVLC 3 uses two wrong numbers for green in BT.2020 video, which made greens 12 to 19 % too dark and reds slightly orange. The average colour error went from 5.6 to 1.9 (dE ITP, 24 known colours).
 - **HDR films on normal screens are no longer pale and dark.** The average colour error went from 58.0 to 40.9, and for a skin tone from 23.6 to 2.3.

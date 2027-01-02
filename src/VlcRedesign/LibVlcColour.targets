@@ -1,5 +1,5 @@
 <Project>
-  <!-- Three corrections to the Direct3D 11 output of libVLC 3, made in the copy that ships. Measured 2027-01-01 with a chart of
+  <!-- Four corrections to the Direct3D 11 output of libVLC 3, made in the copy that ships. Measured 2027-01-01 with a chart of
        24 known HDR10 colours (mean dE ITP).
 
        1. BT.2020 video (HDR, UHD) becomes RGB with two wrong numbers in the row for green: -0.127007 and -0.440988 where
@@ -13,6 +13,10 @@
 
        3. Video it can't draw itself (see src/libvlc-deepcolour) reaches it as RGB, which is full range, but when the file
           says limited range it stretched that once more: black lower and white higher than they are. It leaves RGB alone now.
+
+       4. Video with full range (phones, webcams) was treated as limited range: too much contrast, and nothing left of the darkest
+          and brightest parts. The output knows the range but only used it for the screen's side. Now it marks such video (F), and
+          its values are brought to limited range before they become RGB, which is what the numbers that follow expect.
 
        Everything must be there exactly once, so an update of libVLC that changes the file stops the build here. -->
   <UsingTask TaskName="PatchD3D11Output" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
@@ -55,8 +59,27 @@ return rgb"),
                 text("return hable(rgb * LuminanceScale)"),
             },
             new[] { text("return clamp((rgb + %f) * %f, 0, 1)"), text("return rgb /* %f %f */") },
+            new[] { text("return clamp(rgb + %f * %f,%f,%f)"), text("return rgb\n#define F\n") },
+            new[]
+            {
+                text(@"    float4 sample;
+    
+    if (In.Texture.x > BoundaryX || In.Texture.y > BoundaryY) 
+        sample = sampleTexture( SamplerStates[1], In.Texture );
+    else
+        sample = sampleTexture( SamplerStates[0], In.Texture );
+    float4 rgba = max(mul(mul(sample, WhitePoint), Colorspace),0);"),
+                text(@"float3 t=In.Texture;float4 sample;if(t.x>BoundaryX||t.y>BoundaryY)sample=sampleTexture(SamplerStates[1],t);else sample=sampleTexture(SamplerStates[0],t);
+#ifdef F
+sample.yz=sample.yz*.8784+.061;sample.x=sample.x*.8588+.0627;
+#endif
+float4 rgba=max(mul(mul(sample,WhitePoint),Colorspace),0);"),
+            },
+            // Machine code, so only for x64: "dec edi" and a five byte nop instead of "cmp bpl,1" and "sbb edi,0".
+            new[] { new byte[] { 0x40, 0x80, 0xFD, 0x01, 0x83, 0xDF, 0x00, 0x85, 0xFF, 0x0F, 0x85 }, new byte[] { 0xFF, 0xCF, 0x0F, 0x1F, 0x44, 0x00, 0x00, 0x85, 0xFF, 0x0F, 0x85 } },
         };
-        for (int n = 0; n < changes.Length; n++)
+        bool x64 = BitConverter.ToUInt16(d, BitConverter.ToInt32(d, 60) + 4) == 0x8664;
+        for (int n = 0; n < (x64 ? changes.Length : changes.Length - 1); n++)
         {
             byte[] from = changes[n][0], to = changes[n][1];
             int at = -1, found = 0;
