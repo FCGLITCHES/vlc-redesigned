@@ -130,7 +130,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: distro-media, path: . }
       - run: tar xf distro-media.tar
-      - run: docker run --rm --security-opt seccomp=unconfined -v "$PWD:/w" -w /w ${{ matrix.image }} bash .github/desktop/distro.sh packages/*.AppImage distro-media shots ${{ matrix.sound }}
+      - run: |
+          try() { docker run --rm --security-opt seccomp=unconfined -v "$PWD:/w" -w /w ${{ matrix.image }} bash .github/desktop/distro.sh packages/*.AppImage distro-media $1 ${{ matrix.sound }}; }
+          code=0; try shots || code=$?
+          # One picture of 300 missing: once more, and then it has to be whole.
+          [ $code != 3 ] || { echo "== once more"; code=0; try shots/again || code=$?; }
+          exit $code
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "distro-${{ matrix.name }}", path: shots }

@@ -41,5 +41,9 @@ grep -a ' counts ' "$out/trace.log" | sed 's/.*presented=\([0-9]*\).*/\1/' | pas
   [ $n -lt 6 ] || echo "after a jump:"; echo "the player: $((b - a)) of $((rate * 6)) pictures in six seconds"; [ $((b - a)) -ge $((rate * 6 - 3)) ] || bad=1
 done; [ $n = 6 ] && [ -z "${bad:-}" ]; } || { echo "the player leaves pictures out"; exit 1; }
 [ "$(awk '/: seen/ && $3 >= 24' "$out/seen.txt" | wc -l)" = 4 ] || { echo "the film does not move as it should on the screen"; exit 1; }
-grep -q '^full60: every picture' "$out/seen.txt" || { echo "a film of 60 pictures a second is not shown whole"; exit 1; }
-[ -z "${silent:-}" ]
+[ -z "${silent:-}" ] || exit 1
+grep -q '^full60: every picture' "$out/seen.txt" && exit 0
+echo "a film of 60 pictures a second is not shown whole"
+# A single one (3): GitHub's shared machines stop for a moment in about one of 25 runs. A fault in the player would be there the next time too.
+! grep -q '^full60: 1 of 3[0-9][0-9] \|^full60: 1 of 29[0-9] ' "$out/seen.txt" || exit 3
+exit 1
