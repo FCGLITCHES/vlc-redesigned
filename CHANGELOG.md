@@ -10,6 +10,7 @@ Enjoying the player? [A small donation](https://vlc.youssefbenaida.com/donate?re
 - Switching to a profile with a higher volume limit no longer turns its volume down.
 - **A file window that doesn't open says why.** On a Linux desktop without a file picker for apps, Open File looked like a button that does nothing. Files on a server opened in the file manager now play too.
 - **Linux: Open File and Open Folder start in your Videos**, or at home when there are none. They started at "Recent", which is often empty, so there was nothing to choose.
+- **Linux: Dolby and DTS films are heard at every speed.** With a TV, soundbar or receiver that takes AC3, E-AC3 or DTS as it is, the sound went silent at any speed but 1x. At other speeds the app now decodes it itself.
 - **A folder with nothing to play in it says so** instead of doing nothing.
 - **Android: TV and radio lists open.** An .m3u or .pls link with many channels failed as "manifest malformed"; now its channels go in the queue. Streams without a file ending are recognised as well.
 - **Android: more streams play.** Links with a name and password in them, and those that lead from http to https, were refused.

@@ -103,6 +103,11 @@ jobs:
           mkdir -p out/appimage; chmod +x out/packages/*.AppImage
           printf '#!/bin/sh\nexec "%s" "$@"\n' "$(ls "$PWD"/out/packages/*.AppImage)" > out/appimage/VlcRedesign; chmod +x out/appimage/VlcRedesign
           APPIMAGE_EXTRACT_AND_RUN=1 bash .github/desktop/run.sh out/appimage .github/desktop/film.txt out/shots/appimage "out/media/Test film.mp4"
+      - name: Dolby and DTS on a receiver, at other speeds
+        if: ${{ !cancelled() }}
+        run: |
+          sudo apt-get install -qy --no-install-recommends pulseaudio pulseaudio-utils
+          APPIMAGE_EXTRACT_AND_RUN=1 bash .github/desktop/receiver.sh out/appimage out/shots/receiver
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: linux-screenshots, path: out/shots }
