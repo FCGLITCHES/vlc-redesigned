@@ -45,6 +45,7 @@ public sealed class WelcomeDialog : ThemedDialog
             FooterMiddle = dots;
         }
         Body = _page;
+        ((Border)Content).Background = Kit.Raised;   // solid: the empty page's words would show through behind these
         Go(0);
     }
 
