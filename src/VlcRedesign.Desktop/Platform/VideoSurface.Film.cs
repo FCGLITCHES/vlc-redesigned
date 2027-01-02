@@ -226,7 +226,7 @@ public sealed partial class VideoSurface
             int line = surface.Waiting;
             if (line > 0 && Pace.Early(_taken, line) is > 0 and var early)
             {
-                if (line < Pace.Many) Thread.Sleep((int)Math.Ceiling(early * 1000));
+                if (line < Pace.Many || (line < MaxPresentQueue - 1 && early <= 0.004)) Thread.Sleep((int)Math.Ceiling(early * 1000));
                 else if (line < MaxPresentQueue - 1)
                 {
                     RegisterForNextAnimationFrameUpdate();
@@ -397,14 +397,16 @@ public sealed partial class VideoSurface
         /// How many seconds a picture drawn now comes too early. The last one is to be visible for nearly a whole tick when nothing
         /// else waits, and for three quarters of one with three in line, which catches up: two pictures within one refresh of the
         /// screen are one picture lost. It gets there a few milliseconds after it was handed over, now sooner, now later. With many
-        /// waiting the computer is busy and catching up goes first: then half a tick from start to start will do.
+        /// waiting the computer is busy and catching up goes first: then half a tick from start to start will do, as long as the last one
+        /// stays for nearly as long. One that took long to draw was covered at once (picture 625 on openSUSE, 2027-01-02).
         /// </summary>
         public static double Early(long taken, int line)
         {
             if (_rate == null || _usual <= 0) return 0;
-            if (line >= Many) return 0.5 / _usual - Stopwatch.GetElapsedTime(taken).TotalSeconds;
+            double started = Stopwatch.GetElapsedTime(taken).TotalSeconds, seen = _ended > taken ? Stopwatch.GetElapsedTime(_ended).TotalSeconds + _takes : started;
+            if (line >= Many) return Math.Max(0.5 / _usual - started, 0.45 / _usual - seen);
             double visible = line <= 1 ? 0.95 : line == 2 ? 0.85 : 0.75;
-            return visible / _usual - (_ended > taken ? Stopwatch.GetElapsedTime(_ended).TotalSeconds + _takes : Stopwatch.GetElapsedTime(taken).TotalSeconds);
+            return visible / _usual - seen;
         }
 
         public static void Rest()
