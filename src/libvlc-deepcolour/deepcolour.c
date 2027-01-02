@@ -7,6 +7,7 @@
  * and range the file names.
  *
  * Build: see build.ps1. LGPL-2.1-or-later, like the rest of the project and libVLC. */
+#define MODULE_STRING "deepcolour" /* here, because Windows PowerShell drops the quotes from an argument */
 #include <winsock2.h>
 int poll(struct pollfd *, unsigned, int); /* named by an inline function in vlc_threads.h, never called */
 

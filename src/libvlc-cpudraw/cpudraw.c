@@ -10,6 +10,7 @@
  * Turning and mirroring ("cpudraw-turn") is done on the way and costs next to nothing.
  *
  * Only used when asked for by name ("cpudraw"). Build: see build.ps1. LGPL-2.1-or-later. */
+#define MODULE_STRING "cpudraw" /* here, because Windows PowerShell drops the quotes from an argument */
 #include <winsock2.h>
 int poll(struct pollfd *, unsigned, int); /* named by an inline function in vlc_threads.h, never called */
 
