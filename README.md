@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-<a href="https://vlc.youssefbenaida.com/?ref=github"><b>Website</b></a> &nbsp;·&nbsp; <a href="docs/media/trailer.mp4">Watch the trailer</a> (70 s) &nbsp;·&nbsp; <a href="CHANGELOG.md">What's new</a> &nbsp;·&nbsp; <a href="#not-done-yet">What's missing</a>
+<a href="https://vlc.youssefbenaida.com/?ref=github"><b>Website</b></a> &nbsp;·&nbsp; <a href="docs/media/trailer.mp4">Watch the trailer</a> (70 s) &nbsp;·&nbsp; <a href="CHANGELOG.md">What's new</a> &nbsp;·&nbsp; <a href="https://vlc.youssefbenaida.com/donate?ref=github"><b>Donate</b></a> &nbsp;·&nbsp; <a href="#not-done-yet">What's missing</a>
 <br><br>
 <sub>An unofficial project, not made by VideoLAN. Design by <a href="https://www.youtube.com/@juxtopposed">Juxtopposed</a>.</sub>
 <br><br>
@@ -158,6 +158,10 @@ cd android
 ```
 
 Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md). What changed is in the [changelog](CHANGELOG.md).
+
+## Support it
+
+I'm Youssef, and I make this on my own. It's free, has no ads, and nothing in it is locked. If you enjoy it, [a small donation](https://vlc.youssefbenaida.com/donate?ref=github) goes a long way towards maintaining the app and its website. Telling me [how it runs on your system](https://github.com/FCGLITCHES/vlc-redesigned/issues) helps just as much, above all on a Mac or Linux, which I can't test on real computers.
 
 ## Credits
 

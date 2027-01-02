@@ -1,5 +1,7 @@
 # Changelog
 
+Enjoying the player? [A small donation](https://vlc.youssefbenaida.com/donate?ref=changelog-github) helps me maintain it.
+
 ## 1.2.0 (Windows, Mac and Linux)
 
 **Fixed on Mac and Linux**
