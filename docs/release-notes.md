@@ -1,8 +1,8 @@
 **On Linux or a Mac? Please update.** In 1.1.0 and 1.1.1 films stood still on many of those computers. That is fixed, and the AppImage now brings everything it needs along.
 
-- **Linux and Mac:** films move and a 60 fps film keeps its pictures. The app no longer closes on a file that can't be played, or crashes now and then when you close it during a film.
+- **Linux and Mac:** films move, and a 60 fps film plays at full speed. The app no longer closes on a file that can't be played, or crashes now and then when you close it during a film.
 - **Linux and Mac:** 10-bit films need less work, 4K on Linux uses the graphics card (Intel, AMD), the graphics card also makes the colours, and the app opens in about half the time.
-- **Mac:** take the download for your processor. On Apple silicon the Intel version doesn't keep up with 60 fps.
+- **Mac:** take the download for your processor.
 - **Linux:** the AppImage runs without VLC installed, and sound and full screen were checked on Arch, Fedora, Debian, Ubuntu and openSUSE with GNOME.
 - **Everywhere:** the app finds new versions itself. A button downloads, checks and installs them.
 
