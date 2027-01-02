@@ -14,8 +14,8 @@
 - It starts on systems without the older X11 libraries.
 - On GNOME, leaving full screen works the first time; the window used to jump back.
 - Without a working sound output the message about it comes once, not a hundred times a second.
-- **10-bit films take far less work.** Most newer HEVC films have ten bits a colour, and every picture went through a slow step on a single thread.
-- **4K on Linux uses the graphics card** where it has a VA-API driver (Intel, AMD). The pieces for it were missing from the AppImage, so the processor did everything. When the card turns out slower, the app goes back to the processor by itself.
+- **10-bit films take less work.** Most newer HEVC films have ten bits a colour, and every picture went through a slow step on a single thread.
+- **4K on Linux uses the graphics card** where it has a VA-API driver (Intel, AMD). The pieces for it were missing from the AppImage, so the processor did everything. When the card turns out slower, the app goes back to the processor by itself, and if a graphics driver ever takes the app down, it stays with the processor from then on.
 - **The app opens in about half the time.** It is now compiled when it is packed instead of at every start.
 - On a computer too slow for a film, it drops some pictures instead of standing still.
 - One file that can't be played no longer holds up the thumbnails of the others for ten seconds.

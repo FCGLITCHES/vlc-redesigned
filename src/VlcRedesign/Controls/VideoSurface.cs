@@ -869,7 +869,14 @@ public sealed partial class VideoSurface : DrawnElement
             try
             {
                 byte* from = (byte*)_decodes[i];
-                for (int n = 0, size = l.DecodePitch * l.DecodeRows * 3 / 2; n < size; n++) copy[n] = from[2 * n + 1];
+                int samples = l.DecodePitch * l.DecodeRows;
+                if (_layout.Planar)
+                {
+                    ushort* y = (ushort*)from, u = (ushort*)(from + _layout.UvOffset), v = (ushort*)(from + _layout.VOffset);
+                    for (int n = 0; n < samples; n++) copy[n] = (byte)(y[n] >> 2);
+                    for (int n = 0; n < samples / 4; n++) (copy[samples + 2 * n], copy[samples + 2 * n + 1]) = ((byte)(u[n] >> 2), (byte)(v[n] >> 2));
+                }
+                else for (int n = 0, size = samples * 3 / 2; n < size; n++) copy[n] = from[2 * n + 1];
                 return read((IntPtr)copy, l);
             }
             finally { NativeMemory.Free(copy); }
@@ -928,15 +935,22 @@ public sealed partial class VideoSurface : DrawnElement
         ResolveMatrix(visibleW > 0 ? visibleW : srcW, visibleH > 0 ? visibleH : srcH);
         // Dolby Vision keeps its ten bits up to the conversion: its steps are far coarser than ordinary video's at eight.
         // Other ten-bit pictures are taken as they are too, where libVLC would need a resampling pass to make them eight.
-        bool deep = ResolveDovi() || offered is "I0AL" or "P010" or "VAO0" or "CVPP";
-        "NV12"u8.CopyTo(new Span<byte>(c, 4));
-        if (deep) "P010"u8.CopyTo(new Span<byte>(c, 4));
+        // VA-API's come in planes: libVLC 3.0.24 writes past its memory when it fetches them as P010, and crashes. A software
+        // decoder's planes are taken as P010 all the same: as they are, libVLC would resample them to cut off the padding.
+        bool planar = offered is "VAO0";
+        bool deep = ResolveDovi() || planar || offered is "I0AL" or "P010" or "CVPP";
+        if (planar) "I0AL"u8.CopyTo(new Span<byte>(c, 4));
+        else if (deep) "P010"u8.CopyTo(new Span<byte>(c, 4));
+        else "NV12"u8.CopyTo(new Span<byte>(c, 4));
         var outputLimit = OutputLimit(visibleW > 0 ? visibleW : srcW, visibleH > 0 ? visibleH : srcH, !_effects.IsNone, _expectedRate);
-        var layout = FrameLayout.For(srcW, srcH, outputLimit.Width, outputLimit.Height, visibleW, visibleH, deep);
+        var layout = FrameLayout.For(srcW, srcH, outputLimit.Width, outputLimit.Height, visibleW, visibleH, deep, planar);
         pitches = (uint)layout.DecodePitch;
         lines = (uint)layout.DecodeRows;
-        System.Runtime.CompilerServices.Unsafe.Add(ref pitches, 1) = (uint)layout.DecodePitch;
-        System.Runtime.CompilerServices.Unsafe.Add(ref lines, 1) = (uint)(layout.DecodeRows / 2);
+        for (int plane = 1; plane <= (planar ? 2 : 1); plane++)
+        {
+            System.Runtime.CompilerServices.Unsafe.Add(ref pitches, plane) = (uint)(planar ? layout.DecodePitch / 2 : layout.DecodePitch);
+            System.Runtime.CompilerServices.Unsafe.Add(ref lines, plane) = (uint)(layout.DecodeRows / 2);
+        }
         int decodeSize = layout.DecodeSize;
         int dw = layout.Width, dh = layout.Height, outPitch = layout.Pitch, outRows = layout.OutputRows;
         bool exact = layout.Exact;
@@ -992,7 +1006,7 @@ public sealed partial class VideoSurface : DrawnElement
     {
         IntPtr buffer;
         long ticket;
-        int uvOffset;
+        int uvOffset, vOffset;
         lock (_sync)
         {
             int thread = Environment.CurrentManagedThreadId;
@@ -1024,10 +1038,12 @@ public sealed partial class VideoSurface : DrawnElement
                 buffer = _decodes[index];
             }
             uvOffset = _layout.UvOffset;
+            vOffset = _layout.Planar ? _layout.VOffset : 0;
         }
         Diagnostics.Count(Counter.Locks);
         ((IntPtr*)planes)[0] = buffer;
         ((IntPtr*)planes)[1] = buffer + uvOffset;
+        if (vOffset > 0) ((IntPtr*)planes)[2] = buffer + vOffset;
         return (IntPtr)ticket;
     }
 
@@ -1222,7 +1238,7 @@ public sealed partial class VideoSurface : DrawnElement
                 bool ok = true, queued = false;
                 try
                 {
-                    _converter.Dovi = layout.Deep && _dovi is { } track ? track.At(Clock?.Invoke() ?? 0) ?? DoviMapping.Default : null;
+                    _converter.Dovi = layout.Deep && !layout.Planar && _dovi is { } track ? track.At(Clock?.Invoke() ?? 0) ?? DoviMapping.Default : null;
                     _converter.Run(layout, _decodes[index], _buffers[target], _scratch, _lumaPlane, color, effects, seed);
                 }
                 catch (InvalidOperationException ex)

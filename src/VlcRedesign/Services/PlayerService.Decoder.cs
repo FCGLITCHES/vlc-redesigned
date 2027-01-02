@@ -1,3 +1,5 @@
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Threading;
 using LibVLCSharp.Shared;
 
@@ -20,13 +22,48 @@ public sealed partial class PlayerService
     private string? _judged;
     private long _judgeTick, _judgeTime, _judgePictures;
 
+    // A graphics driver can take the whole app down with it. This file exists while the card decodes, by the app's own
+    // choice, and goes when the app ends properly: found at the start, it says the card is better left alone. A new
+    // version tries again, and the setting still allows it.
+    private static readonly string CardFile = Path.Combine(AppSettings.Folder, "card-decoder");
+    private static readonly List<PosixSignalRegistration> EndSignals = [];
+    private static bool _cardInUse;
+    private static readonly Lazy<bool> CardCrashed = new(() =>
+    {
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => CardInUse(false);
+        // Logging out with a film open is no crash either.
+        foreach (var signal in new[] { PosixSignal.SIGTERM, PosixSignal.SIGHUP, PosixSignal.SIGINT })
+            EndSignals.Add(PosixSignalRegistration.Create(signal, _ => CardInUse(false)));
+        try
+        {
+            if (!File.Exists(CardFile)) return false;
+            if (File.ReadAllText(CardFile) == Updater.Current.ToString()) return true;
+            File.Delete(CardFile);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Diagnostics.Note("card decoder file: " + ex.Message); }
+        return false;
+    });
+
+    private static void CardInUse(bool inUse)
+    {
+        if (inUse == _cardInUse) return;
+        _cardInUse = inUse;
+        try
+        {
+            if (inUse) Directory.CreateDirectory(AppSettings.Folder);
+            if (inUse) File.WriteAllText(CardFile, Updater.Current.ToString());
+            else File.Delete(CardFile);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Diagnostics.Note("card decoder file: " + ex.Message); }
+    }
+
     private static bool ChoosesDecoder(IEnumerable<string> options) => options.Any(o => o.StartsWith(":avcodec-hw=", StringComparison.Ordinal));
 
     // UI thread, before the item plays: its size is known by now if the file could tell.
     private void ChooseDecoder(Media media, string path, int width, int height)
     {
         if (!_trials.TryGetValue(path, out var trial))
-            _trials[path] = trial = new Trial { Card = !_cardTooSlow && (long)width * height > LargePicture };
+            _trials[path] = trial = new Trial { Card = !_cardTooSlow && !CardCrashed.Value && (long)width * height > LargePicture };
         _hardwareActive = trial.Card;
         media.AddOption(":avcodec-hw=" + (trial.Card ? SystemFeatures.CopyBackDecoder : "none"));
         WatchDecoder(trial.Card);
@@ -65,6 +102,7 @@ public sealed partial class PlayerService
         Diagnostics.Note($"decoder: {(trial.Card ? "card" : "processor")} gave {share:P0} of the pictures in time");
         if (trial.First < 0)
         {
+            if (!trial.Card && CardCrashed.Value) { _judge.Stop(); return; }
             trial.First = share;
             trial.Card = !trial.Card;
         }

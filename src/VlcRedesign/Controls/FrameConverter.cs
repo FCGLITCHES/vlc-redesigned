@@ -18,13 +18,16 @@ internal sealed class FrameLayout
     public int DecodeRows, DecodeSize;      // NV12 rows allocated for the Y plane; bytes per decode buffer
     public int OutputRows;                  // BGRA rows allocated
     public bool Deep;                       // P010: two bytes a sample, the value in the upper ten bits
+    public bool Planar;                     // with Deep, I420_10L: U, then V, each at half width, and the value in the lower ten bits
+    public int VOffset => UvOffset + DecodePitch / 2 * (DecodeRows / 2);
     public bool TwoToOne => !Exact && SourceWidth == 2 * Width && SourceHeight == 2 * Height;
 
     /// <summary>
     /// The layout for a decoded size, scaled down (never up) to fit within maxWidth x maxHeight. Only the top-left
     /// visibleWidth x visibleHeight is converted (0 = all of it): decoders pad frames to their block size.
     /// </summary>
-    public static FrameLayout For(int codedW, int codedH, int maxWidth, int maxHeight, int visibleWidth = 0, int visibleHeight = 0, bool deep = false)
+    public static FrameLayout For(int codedW, int codedH, int maxWidth, int maxHeight, int visibleWidth = 0, int visibleHeight = 0, bool deep = false,
+        bool planar = false)
     {
         // Decoder layout: a full-size Y plane, then interleaved UV at half height.
         int decodePitch = Align(codedW, 32) * (deep ? 2 : 1), decodeRows = Align(codedH, 32);
@@ -50,7 +53,7 @@ internal sealed class FrameLayout
             UvOffset = decodePitch * decodeRows,
             // Slack past the end: the vector converter reads a 32-bit word at the last sampled column.
             DecodeSize = decodePitch * decodeRows * 3 / 2 + 64,
-            Width = dw, Height = dh, Pitch = Align(dw * 4, 32), OutputRows = Align(dh, 32), Exact = exact, Deep = deep,
+            Width = dw, Height = dh, Pitch = Align(dw * 4, 32), OutputRows = Align(dh, 32), Exact = exact, Deep = deep, Planar = planar,
             Columns = columns, Rows = rows,
         };
     }

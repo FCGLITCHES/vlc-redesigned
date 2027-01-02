@@ -15,15 +15,15 @@ var effects = new (string Name, FrameEffects Fx)[]
 var colours = new (string Name, ColorTransform Color)[] { ("", ColorTransform.Neutral), (" adjusted", new(20, 1.1, 1.2, 1.3, 0.9)) };
 // Full size, 4K halved, an odd scale, and a width that leaves pixels over.
 foreach (var (w, h, padded) in new[] { (1920, 1080, 1088), (3840, 2160, 2176), (2560, 1440, 1440), (1278, 718, 736) })
-    foreach (var kind in new[] { "", "ten bits ", "Dolby Vision " })
+    foreach (var kind in new[] { "", "ten bits ", "ten bits in planes ", "Dolby Vision " })
         foreach (var (effect, fx) in effects)
             foreach (var (colour, color) in colours)
-                failed |= !Check(w, h, padded, kind != "", kind.StartsWith('D'), fx, color, $"{w}x{h} {kind}{effect}{colour}");
+                failed |= !Check(w, h, padded, kind != "", kind.Contains("planes"), kind.StartsWith('D'), fx, color, $"{w}x{h} {kind}{effect}{colour}");
 return failed ? 1 : 0;
 
-static unsafe bool Check(int w, int h, int padded, bool deep, bool dolby, FrameEffects fx, ColorTransform color, string name)
+static unsafe bool Check(int w, int h, int padded, bool deep, bool planar, bool dolby, FrameEffects fx, ColorTransform color, string name)
 {
-    var l = FrameLayout.For(w, padded, 1920, 1080, w, h, deep);
+    var l = FrameLayout.For(w, padded, 1920, 1080, w, h, deep, planar);
     nuint size = (nuint)(l.Pitch * l.OutputRows);
     byte* decode = (byte*)NativeMemory.AlignedAlloc((nuint)l.DecodeSize, 64), fast = (byte*)NativeMemory.AlignedAlloc(size, 64),
         plain = (byte*)NativeMemory.AlignedAlloc(size, 64), scratch = (byte*)NativeMemory.AlignedAlloc(size, 64),
@@ -34,6 +34,7 @@ static unsafe bool Check(int w, int h, int padded, bool deep, bool dolby, FrameE
     for (int y = 0; y < padded / 2; y++)
         for (int x = 0; x < l.DecodePitch; x++)
             if (x / 64 % 2 == 0) decode[(long)y * l.DecodePitch + x] = (byte)(40 + y / 16 + (x & 1));
+    if (planar) for (int n = 0; n < l.DecodeSize / 2; n++) ((ushort*)decode)[n] &= 0x3FF;
     using var converter = new FrameConverter();
     if (dolby) converter.Dovi = DoviMapping.Default;
 

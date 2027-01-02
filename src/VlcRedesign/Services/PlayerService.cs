@@ -1108,7 +1108,14 @@ public sealed partial class PlayerService : IDisposable
             {
                 if (_disposed || openingGeneration != _generation) return;
                 Diagnostics.Mark("ui: configuring output");
-                if (choose) ChooseDecoder(media, path, size.Width, size.Height);
+                // Dolby Vision's own colours need the picture in a form that libVLC can't fetch from the card (see VideoSurface.OnFormat).
+                if (SystemFeatures.CopyBackDecoder != null && VideoColor.Known(path) is { Dovi5: true })
+                {
+                    media.AddOption(":avcodec-hw=none");
+                    _hardwareActive = false;
+                }
+                else if (choose) ChooseDecoder(media, path, size.Width, size.Height);
+                if (SystemFeatures.CopyBackDecoder != null) CardInUse(choose && _hardwareActive); // the previous item has stopped by now
                 bool requestNative = WantNative(path, size.Width, size.Height);
                 IntPtr target = ConfigureVideoOutput?.Invoke(requestNative, size.Width, size.Height) ?? IntPtr.Zero;
                 bool native = NativeOutput = target != IntPtr.Zero;
