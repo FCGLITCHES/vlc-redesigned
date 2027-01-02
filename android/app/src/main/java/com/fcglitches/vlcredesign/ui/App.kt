@@ -308,7 +308,7 @@ internal fun MoreRows(vm: AppViewModel, onOpenFile: (() -> Unit)?, close: () -> 
     MenuRow("Favorites", { close(); vm.navigate(Route.Favorites) }, R.drawable.vlc_menu_favorite)
     MenuRow("Refresh library", { close(); vm.refreshLibrary(); vm.toast("Library refreshed") }, R.drawable.vlc_menu_refresh)
     MenuRow("Settings", { close(); vm.navigate(Route.Settings) }, R.drawable.vlc_menu_settings)
-    MenuRow("Donate", { close(); links("donate") }, R.drawable.vlc_menu_link)
+    MenuRow("Leave a tip", { close(); links("donate") }, R.drawable.vlc_menu_link)
     MenuRow("About", { close(); vm.navigate(Route.About) }, R.drawable.vlc_menu_info)
 }
 

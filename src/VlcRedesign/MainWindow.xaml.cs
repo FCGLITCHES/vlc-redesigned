@@ -446,7 +446,7 @@ public partial class MainWindow : Window
         menu.Items.Add(Item("Customize Player", "menu-paint", null, ShowCustomize));
         menu.Items.Add(Item("Settings", "menu-settings", "Ctrl + P", ShowSettings));
         menu.Items.Add(Item("About VLC", "menu-info", "Shift + F1", ShowAbout));
-        menu.Items.Add(Item("Donate", "menu-favorite", null, Links.Donate));
+        menu.Items.Add(Item("Leave a tip", "menu-favorite", null, Links.Donate));
         if (Updater.State == UpdateState.Ready) menu.Items.Insert(0, Item($"Restart to Update ({Updater.Latest})", "menu-refresh", null, RestartToUpdate));
         return menu;
     }

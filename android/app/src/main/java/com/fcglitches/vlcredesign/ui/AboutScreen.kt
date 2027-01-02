@@ -54,8 +54,8 @@ fun AboutScreen(vm: AppViewModel, padding: PaddingValues) {
         Spacer(Modifier.height(14.dp))
         UpdateRow(vm)
         SettingRow("Download updates by itself", detail = "On Wi-Fi. They install when you tap Update.") { VlcToggle(vm.settings.autoUpdate, { vm.settings.autoUpdate = it }) }
-        SettingRow("Donate", detail = "I make this app on my own. A small donation goes a long way.") {
-            VlcButton("Donate", { open("donate") }, primary = false, icon = R.drawable.vlc_ui_favorite)
+        SettingRow("Leave a tip", detail = "I make this app on my own. Even a small tip helps me maintain it.") {
+            VlcButton("Leave a tip", { open("donate") }, primary = false, icon = R.drawable.vlc_ui_favorite)
         }
         SettingRow("What's new", detail = "What changed in every version") { VlcButton("Read", { open("changelog") }, primary = false, icon = R.drawable.vlc_ui_info) }
         SettingRow("Website") { VlcButton("Open", { open("") }, primary = false, icon = R.drawable.vlc_ui_link) }

@@ -1,6 +1,6 @@
 # Changelog
 
-Enjoying the player? [A small donation](https://vlc.youssefbenaida.com/donate?ref=changelog-github) helps me maintain it.
+Enjoying the player? [A small tip](https://vlc.youssefbenaida.com/donate?ref=changelog-github) helps me maintain it.
 
 ## Next version
 
@@ -18,7 +18,7 @@ Enjoying the player? [A small donation](https://vlc.youssefbenaida.com/donate?re
 - **No crash while radio plays in a large window on Windows.** With the Horizon picture for music, a stream could close the app.
 - **Android: a film that isn't completely there plays** as far as it goes, such as an .mkv that is still downloading.
 - **Android: playlist files on the phone open**, when they hold addresses of channels or radio stations.
-- **What's new**, in About, next to **Donate**.
+- **What's new**, in About, next to **Leave a tip**, which used to say Donate.
 - **Telemetry also says what it runs on**: processor, graphics card and driver, memory, screen, language, and the make and model of a phone or TV, because many faults happen on one kind of device only. Those who already have the app are told once before it's sent, with a button to turn telemetry off. It also notices when the app closed by itself, and which part was used last.
 
 ## 1.2.0 (Windows, Mac and Linux)
@@ -47,7 +47,7 @@ Enjoying the player? [A small donation](https://vlc.youssefbenaida.com/donate?re
 **New**
 
 - **Updates from inside the app.** When there is a new version, a button downloads it, checks it and restarts. It is also in About.
-- **Donate**, in About and the menu.
+- **A way to leave a tip**, in About and the menu.
 - **Telemetry**, on by default. The first start says so before anything is sent, and you can turn it off there or in the settings. It counts which parts are used and where errors happen, never what you play.
 
 **Better pictures on Windows**
@@ -73,7 +73,7 @@ Enjoying the player? [A small donation](https://vlc.youssefbenaida.com/donate?re
 - **Streams from your own network work on Android 17**, which blocks them until you allow it. The app now asks when you open one.
 - **Films take less work.** They go straight to the screen now. The app used to draw every picture once more, and still does while you turn, flip or recolour one.
 - **Snapshots have the film's full size** instead of the size it has on your screen.
-- An **About** page, with **Donate**.
+- An **About** page, with a way to **leave a tip**.
 - **Telemetry**, on by default, with the same notice first and a switch in the settings.
 
 ## 1.1.1 (Windows, Mac and Linux)
