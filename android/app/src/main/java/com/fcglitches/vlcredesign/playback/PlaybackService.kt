@@ -16,6 +16,8 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -48,6 +50,7 @@ class PlaybackService : MediaSessionService() {
     private lateinit var settings: Settings
     private lateinit var userData: UserData
     private val handler = Handler(Looper.getMainLooper())
+    private val extractors = DefaultExtractorsFactory()
 
     private val saver = object : Runnable {
         override fun run() {
@@ -68,7 +71,7 @@ class PlaybackService : MediaSessionService() {
             MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling).let { all -> if (softwareFor != null) all.sortedByDescending { it.softwareOnly } else all }
         }
         val player = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setMediaCodecSelector(decoders).setEnableDecoderFallback(true))
-            .setMediaSourceFactory(DefaultMediaSourceFactory(Streams.dataSources(this)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(Streams.dataSources(this), extractors))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -175,6 +178,7 @@ class PlaybackService : MediaSessionService() {
             // Repeat-one loops report REPEAT; that is the same viewing, not a new play.
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) record(mediaItem)
             if (mediaItem?.mediaId != softwareFor) softwareFor = null
+            if (mediaItem?.mediaId != unfinished) readIndex(true)
         }
 
         override fun onPositionDiscontinuity(
@@ -211,12 +215,26 @@ class PlaybackService : MediaSessionService() {
             fault = Streams.fault(error)
             retrying = false
             val id = player.currentMediaItem?.mediaId ?: return
-            val decoder = error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED || error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
-            if (!decoder || softwareFor == id) return
-            Usage.count("decoder.software")
-            softwareFor = id
+            when {
+                error.errorCode in DECODER_GAVE_UP && softwareFor != id -> {
+                    Usage.count("decoder.software")
+                    softwareFor = id
+                }
+                // An .mkv that isn't completely there has its index past the end. It plays without one, as far as it goes.
+                error.errorCode in CUT_SHORT && unfinished != id -> {
+                    Usage.count("file.unfinished")
+                    readIndex(false)
+                    unfinished = id
+                }
+                else -> return
+            }
             retrying = true
             player.prepare() // goes on from where it stopped
+        }
+
+        private fun readIndex(yes: Boolean) {
+            if (yes) unfinished = null
+            extractors.setMatroskaExtractorFlags(if (yes) 0 else MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES)
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -268,6 +286,13 @@ class PlaybackService : MediaSessionService() {
         var retrying = false
             private set
         private var softwareFor: String? = null
+        private var unfinished: String? = null
+
+        private val DECODER_GAVE_UP = setOf(
+            PlaybackException.ERROR_CODE_DECODING_FAILED, PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES, PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK,
+        )
+        private val CUT_SHORT = setOf(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE, PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
 
         /** Preferred audio and subtitle languages from settings; empty means the file's default. */
         fun applyTrackPreferences(player: Player, settings: Settings) {

@@ -1,5 +1,7 @@
 # Changelog
 
+Enjoying the player? [A small donation](https://vlc.youssefbenaida.com/donate?ref=changelog-github) helps me maintain it.
+
 ## Next version
 
 - **10-bit films with an effect take half the work on Windows.** Turned, sharpened or reversed, 4K at 60 pictures a second came at 41 to 48 and now stays at 60.
@@ -13,6 +15,10 @@
 - **Android: more streams play.** Links with a name and password in them, and those that lead from http to https, were refused.
 - **Android: a second try when the phone's decoder gives up**, with Android's own decoder, from where the film stopped.
 - **Android: errors in plain words**, such as "There is nothing at this address any more".
+- **No crash while radio plays in a large window on Windows.** With the Horizon picture for music, a stream could close the app.
+- **Android: a film that isn't completely there plays** as far as it goes, such as an .mkv that is still downloading.
+- **Android: playlist files on the phone open**, when they hold addresses of channels or radio stations.
+- **What's new**, in About, next to **Donate**.
 - **Telemetry also says what it runs on**: processor, graphics card and driver, memory, screen, language, and the make and model of a phone or TV, because many faults happen on one kind of device only. Those who already have the app are told once before it's sent, with a button to turn telemetry off. It also notices when the app closed by itself, and which part was used last.
 
 ## 1.2.0 (Windows, Mac and Linux)
