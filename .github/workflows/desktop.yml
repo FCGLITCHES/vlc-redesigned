@@ -145,6 +145,26 @@ jobs:
         if: always()
         with: { name: "distro-${{ matrix.name }}", path: shots }
 
+  # Debian with a desktop on X11, where films stood still in 1.1.1 (issue 4): with the distribution's libVLC and with our own.
+  x11:
+    needs: linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { kind: [deb, AppImage] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: linux-packages, path: packages }
+      - uses: actions/download-artifact@v4
+        with: { name: distro-media, path: . }
+      - run: tar xf distro-media.tar
+      - run: docker run --rm --security-opt seccomp=unconfined -v "$PWD:/w" -w /w debian:13 bash .github/desktop/x11.sh packages/*.${{ matrix.kind }} distro-media shots xfwm4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "x11-${{ matrix.kind }}", path: shots }
+
   # The desktop's own file window, which is not part of the app and differs from one system to the next.
   file-window:
     needs: linux
