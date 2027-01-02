@@ -261,6 +261,7 @@ public sealed partial class PlayerService : IDisposable
             _libVlc.Log += (_, e) => log.Write($"{DateTime.Now:HH:mm:ss.fff} [{e.Module}] {e.Message}");
         _player = new MediaPlayer(_libVlc);
         _decoderWatchEnd.Tick += (_, _) => WatchDecoder(false);
+        _judge.Tick += (_, _) => OnJudge();
         _stereoHold.Tick += (_, _) => OnStereoHoldTick();
         _muteCheck.Tick += (_, _) => OnMuteCheck();
         _settle.Tick += (_, _) => OnSettleTick();
@@ -933,19 +934,26 @@ public sealed partial class PlayerService : IDisposable
             ? new Media(_libVlc, uri)
             : new Media(_libVlc, path, FromType.FromPath);
         foreach (var option in MediaOptions) media.AddOption(option);
+        // VLC_REDESIGN_VLCOPTS=":opt1 :opt2" adds media options for experiments (diagnostics only, recorded by bench.ps1).
+        string[] experiments = Environment.GetEnvironmentVariable("VLC_REDESIGN_VLCOPTS")?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
         // Hardware decoding unless the user turned it off or this item shows subtitles (see _softwareItems).
         // The last :avcodec-hw option wins; the preferences may already have added one.
         bool software = _softwareItems.Contains(path) || keepSubtitles is { Count: > 0 } || (SubtitlesExpected?.Invoke(path) ?? false);
         string? chosen = MediaOptions.LastOrDefault(o => o.StartsWith(":avcodec-hw=", StringComparison.Ordinal));
+        // Left open until the size is known, where the app chooses by it (see ChooseDecoder).
+        bool choose = !software && chosen == null && SystemFeatures.CopyBackDecoder != null && !ChoosesDecoder(experiments)
+            && !(ItemOptions.TryGetValue(path, out var own) && ChoosesDecoder(own));
         if (software) media.AddOption(":avcodec-hw=none");
-        else if (chosen == null) media.AddOption(":avcodec-hw=" + SystemFeatures.HardwareDecoder);
-        _hardwareActive = !software && chosen != ":avcodec-hw=none";
+        else if (chosen == null && !choose) media.AddOption(":avcodec-hw=" + SystemFeatures.HardwareDecoder);
+        _judged = null;
+        _hardwareActive = !software && !choose && (chosen ?? SystemFeatures.HardwareDecoder) is not (":avcodec-hw=none" or "none");
         if (!_hardwareActive && SystemFeatures.SoftwareDecoding is { } plain) media.AddOption(plain);
         // libVLC's hurry-up (skip and withhold pictures once the decoder runs late) never recovered 4K60 hardware decoding
         // after a 600 ms stall: 13-14 pictures a second for as long as it played. Without it the late pictures are
         // dropped by the video output and playback is back to 60 within a second. Kept for software decoding, where
-        // it is what lets an overloaded decoder catch up (tmp/validation/step07/stall-*).
-        if (_hardwareActive) media.AddOption(":no-avcodec-hurry-up");
+        // it is what lets an overloaded decoder catch up (tmp/validation/step07/stall-*). Not on Linux and Mac: on an
+        // overloaded laptop it showed 1 picture of 10-bit 4K in six seconds, and without it 104 (2027-01-02).
+        if (_hardwareActive || SystemFeatures.NeverHurry) media.AddOption(":no-avcodec-hurry-up");
         _hardwareDecoder = null;
         VideoTrackInfo = null;
         AudioTrackInfo = null;
@@ -953,9 +961,7 @@ public sealed partial class PlayerService : IDisposable
         LastSeekTick = 0;
         WatchDecoder(_hardwareActive);
         BeginSettle(reason == PlayReason.Reload ? pausedReload : StartPaused, _reloadAt);
-        // VLC_REDESIGN_VLCOPTS=":opt1 :opt2" adds media options for experiments (diagnostics only, recorded by bench.ps1).
-        if (Environment.GetEnvironmentVariable("VLC_REDESIGN_VLCOPTS") is { Length: > 0 } experiment)
-            foreach (var option in experiment.Split(' ', StringSplitOptions.RemoveEmptyEntries)) media.AddOption(option);
+        foreach (var option in experiments) media.AddOption(option);
         if (ItemOptions.TryGetValue(path, out var itemOptions))
             foreach (var option in itemOptions) media.AddOption(option);
         // A reload starts where the item was: opening at the start and seeking afterwards showed (and sounded) a moment
@@ -1055,7 +1061,7 @@ public sealed partial class PlayerService : IDisposable
             Diagnostics.Mark("transport: open begins");
             (int Width, int Height) size = default;
             Task<MediaParsedStatus>? parsing = null;
-            if (ConfigureVideoOutput != null && !_videoDimensions.TryGetValue(path, out size) && File.Exists(path)
+            if ((ConfigureVideoOutput != null || choose) && !_videoDimensions.TryGetValue(path, out size) && File.Exists(path)
                 && Environment.GetEnvironmentVariable("VLC_REDESIGN_SKIP_VIDEO_PROBE") != "1")
             {
                 if (Warmup.VideoSize(path, wait: true) is { } started)
@@ -1102,6 +1108,7 @@ public sealed partial class PlayerService : IDisposable
             {
                 if (_disposed || openingGeneration != _generation) return;
                 Diagnostics.Mark("ui: configuring output");
+                if (choose) ChooseDecoder(media, path, size.Width, size.Height);
                 bool requestNative = WantNative(path, size.Width, size.Height);
                 IntPtr target = ConfigureVideoOutput?.Invoke(requestNative, size.Width, size.Height) ?? IntPtr.Zero;
                 bool native = NativeOutput = target != IntPtr.Zero;

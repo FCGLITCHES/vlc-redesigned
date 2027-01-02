@@ -925,12 +925,13 @@ public sealed partial class VideoSurface : DrawnElement
 
         var (visibleW, visibleH) = ownSize ? (srcW, srcH) : VisibleFor(srcW, srcH);
         ResolveMatrix(visibleW > 0 ? visibleW : srcW, visibleH > 0 ? visibleH : srcH);
-        bool dovi = ResolveDovi();
         // Dolby Vision keeps its ten bits up to the conversion: its steps are far coarser than ordinary video's at eight.
+        // Other ten-bit pictures are taken as they are too, where libVLC would need a resampling pass to make them eight.
+        bool deep = ResolveDovi() || offered is "I0AL" or "P010" or "VAO0" or "CVPP";
         "NV12"u8.CopyTo(new Span<byte>(c, 4));
-        if (dovi) "P010"u8.CopyTo(new Span<byte>(c, 4));
+        if (deep) "P010"u8.CopyTo(new Span<byte>(c, 4));
         var outputLimit = OutputLimit(visibleW > 0 ? visibleW : srcW, visibleH > 0 ? visibleH : srcH, !_effects.IsNone, _expectedRate);
-        var layout = FrameLayout.For(srcW, srcH, outputLimit.Width, outputLimit.Height, visibleW, visibleH, dovi);
+        var layout = FrameLayout.For(srcW, srcH, outputLimit.Width, outputLimit.Height, visibleW, visibleH, deep);
         pitches = (uint)layout.DecodePitch;
         lines = (uint)layout.DecodeRows;
         System.Runtime.CompilerServices.Unsafe.Add(ref pitches, 1) = (uint)layout.DecodePitch;
@@ -1220,7 +1221,7 @@ public sealed partial class VideoSurface : DrawnElement
                 bool ok = true, queued = false;
                 try
                 {
-                    _converter.Dovi = layout.Deep ? _dovi?.At(Clock?.Invoke() ?? 0) ?? DoviMapping.Default : null;
+                    _converter.Dovi = layout.Deep && _dovi is { } track ? track.At(Clock?.Invoke() ?? 0) ?? DoviMapping.Default : null;
                     _converter.Run(layout, _decodes[index], _buffers[target], _scratch, _lumaPlane, color, effects, seed);
                 }
                 catch (InvalidOperationException ex)

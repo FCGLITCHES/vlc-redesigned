@@ -37,6 +37,14 @@ wait 6000
 counts
 wait 2500
 fullscreen
+# Ten bits a colour, as most newer films have: 1920x1080, HEVC, 30 pictures a second.
+open film10.mp4
+waitplaying 15000
+wait 1500
+shot ten
+counts
+wait 6000
+counts
 wait 500
 mark alive
 quit

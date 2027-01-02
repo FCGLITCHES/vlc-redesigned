@@ -34,7 +34,7 @@ Installed-Size: $(du -sk "$deb/usr" | cut -f1)
 Section: video
 Priority: optional
 Homepage: https://github.com/FCGLITCHES/vlc-redesigned
-Depends: libc6 (>= 2.31), libstdc++6, zlib1g, libvlc5 (>= 3.0.16), vlc-plugin-base, libx11-6, libice6, libsm6, libxcursor1, libxi6, libxrandr2, libfontconfig1, libicu78 | libicu77 | libicu76 | libicu74 | libicu72 | libicu71 | libicu70 | libicu67
+Depends: libc6 (>= 2.31), libstdc++6, zlib1g, libvlc5 (>= 3.0.16), vlc-plugin-base, vlc-plugin-video-output, libx11-6, libice6, libsm6, libxcursor1, libxi6, libxrandr2, libfontconfig1, libicu78 | libicu77 | libicu76 | libicu74 | libicu72 | libicu71 | libicu70 | libicu67
 Recommends: vlc-plugin-access-extra, xdg-utils, xdg-user-dirs
 Description: Media player with a redesigned interface, on libVLC
  Plays films, music, streams and live TV with libVLC, in the interface of the

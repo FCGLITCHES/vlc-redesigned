@@ -275,19 +275,28 @@ internal sealed unsafe partial class FrameConverter : IDisposable
         int* table = color.LumaTable;
         int[] rows = l.Rows;
         int chromaRows = Math.Max(1, l.SourceHeight >> 1), lastPair = Math.Max(0, dw - 2);
+        // Slack past the end, as the decode buffers have.
+        bool deep = l.Deep;
+        int stride = (l.SourceWidth + 127) & ~63;
+        fixed (byte* rowsOfEight = deep ? DeepBuffer(stride) : null)
         fixed (int* columns = l.Columns)
+        {
+            var eight = deep ? new DeepRows(l, _decode, rowsOfEight, stride, vector || narrow) : default;
             for (int y = first; y < last; y++)
             {
                 int sy = rows[y];
-                byte* y0 = yPlane + (nint)sy * pitch;
-                byte* y1 = exact ? y0 : y0 + pitch;
-                byte* uv = uvPlane + (nint)(sy >> 1) * pitch;
+                byte* y0 = deep ? eight.Luma(sy, 0) : yPlane + (nint)sy * pitch;
+                byte* y1 = exact ? y0 : deep ? eight.Luma(sy + 1, 1) : y0 + pitch;
+                byte* uv = deep ? eight.Chroma(sy >> 1) : uvPlane + (nint)(sy >> 1) * pitch;
                 // Full size: the colour samples (one per 2x2 block) are interpolated rather than repeated. Across,
                 // a sample sits on the even column and the odd column takes the mean of its two neighbours; down,
                 // it sits between two rows, so each row takes 3/4 of its own sample row and 1/4 of the next one over.
                 byte* uvB = uv;
                 if (exact)
-                    uvB = uvPlane + (nint)((sy & 1) == 0 ? Math.Max((sy >> 1) - 1, 0) : Math.Min((sy >> 1) + 1, chromaRows - 1)) * pitch;
+                {
+                    int other = (sy & 1) == 0 ? Math.Max((sy >> 1) - 1, 0) : Math.Min((sy >> 1) + 1, chromaRows - 1);
+                    uvB = deep ? eight.Chroma(other) : uvPlane + (nint)other * pitch;
+                }
                 byte* o = _target + (nint)y * outPitch;
                 int x = narrow
                         ? exact ? ConvertRowExact128(y0, uv, uvB, o, dw, table, chromaA, chromaB, adjust, in k128)
@@ -341,6 +350,7 @@ internal sealed unsafe partial class FrameConverter : IDisposable
                 if (_fusedGrain) GrainRow(o, y);
                 if (_fusedLuma) LumaRow(o, y);
             }
+        }
     }
 
     // 2:1 downscale (4K to 1080p): 16 output pixels per step from contiguous loads. Each luma sample is the average of

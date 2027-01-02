@@ -13,6 +13,8 @@
     <Product>VLC Media Player</Product>
     <Version>1.2.0</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Compiled when it is packed, not on every start of the player. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
     <DefineConstants>$(DefineConstants);DESKTOP_PORT</DefineConstants>
     <ApplicationIcon>..\VlcRedesign\Assets\app.ico</ApplicationIcon>
     <StartupObject>VlcRedesign.Program</StartupObject>

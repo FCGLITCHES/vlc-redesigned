@@ -1,4 +1,4 @@
-// Random pictures through the fast path and the plain one (RunReference): ordinary video must match byte for byte, Dolby
+// Random pictures through the fast path and the plain one (RunReference): eight and ten bits must match byte for byte, Dolby
 // Vision within one step. Then the time for one picture with the workers the player would use. Exit code 1 on a difference.
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -15,15 +15,15 @@ var effects = new (string Name, FrameEffects Fx)[]
 var colours = new (string Name, ColorTransform Color)[] { ("", ColorTransform.Neutral), (" adjusted", new(20, 1.1, 1.2, 1.3, 0.9)) };
 // Full size, 4K halved, an odd scale, and a width that leaves pixels over.
 foreach (var (w, h, padded) in new[] { (1920, 1080, 1088), (3840, 2160, 2176), (2560, 1440, 1440), (1278, 718, 736) })
-    foreach (bool dolby in new[] { false, true })
+    foreach (var kind in new[] { "", "ten bits ", "Dolby Vision " })
         foreach (var (effect, fx) in effects)
             foreach (var (colour, color) in colours)
-                failed |= !Check(w, h, padded, dolby, fx, color, $"{w}x{h} {(dolby ? "Dolby Vision " : "")}{effect}{colour}");
+                failed |= !Check(w, h, padded, kind != "", kind.StartsWith('D'), fx, color, $"{w}x{h} {kind}{effect}{colour}");
 return failed ? 1 : 0;
 
-static unsafe bool Check(int w, int h, int padded, bool dolby, FrameEffects fx, ColorTransform color, string name)
+static unsafe bool Check(int w, int h, int padded, bool deep, bool dolby, FrameEffects fx, ColorTransform color, string name)
 {
-    var l = FrameLayout.For(w, padded, 1920, 1080, w, h, dolby);
+    var l = FrameLayout.For(w, padded, 1920, 1080, w, h, deep);
     nuint size = (nuint)(l.Pitch * l.OutputRows);
     byte* decode = (byte*)NativeMemory.AlignedAlloc((nuint)l.DecodeSize, 64), fast = (byte*)NativeMemory.AlignedAlloc(size, 64),
         plain = (byte*)NativeMemory.AlignedAlloc(size, 64), scratch = (byte*)NativeMemory.AlignedAlloc(size, 64),

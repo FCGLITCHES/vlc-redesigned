@@ -213,7 +213,9 @@ internal static class VideoFrame
             player.SetVideoFormat("RV32", (uint)w, (uint)h, (uint)w * 4);
             player.SetVideoCallbacks(locked, unlocked, display);
             if (!player.Play(media)) return Failed("did not start");
-            if (!any.Wait(10_000)) return Failed($"gave no frame ({player.State})");
+            // A file that can't be played ends at once, and the next one need not wait for it.
+            for (int tries = 0; !any.Wait(100); tries++)
+                if (tries == 100 || player.State is VLCState.Ended or VLCState.Error) return Failed($"gave no frame ({player.State})");
             got.Wait(1000);
             lock (gate)
                 return new Bitmap(Avalonia.Platform.PixelFormat.Bgra8888, AlphaFormat.Opaque, buffer, new PixelSize(w, h), new Vector(96, 96), w * 4);

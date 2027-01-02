@@ -6,7 +6,7 @@ set -euo pipefail
 mkdir -p "$1"; out=$(cd "$1" && pwd); rm -rf "${out:?}"/*
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-apt-get install -qy --no-install-recommends libvlc5 libvlc-bin vlc-plugin-base vlc-plugin-access-extra patchelf file binutils \
+apt-get install -qy --no-install-recommends libvlc5 libvlc-bin vlc-plugin-base vlc-plugin-access-extra vlc-plugin-video-output patchelf file binutils \
   libice6 libsm6 libuuid1 libxrandr2 libxi6 libxcursor1 libxrender1 libxfixes3 >/dev/null
 lib=/usr/lib/x86_64-linux-gnu
 mkdir -p "$out/plugins" "$out/deps" "$out/fallback/window"
@@ -16,6 +16,8 @@ cp -r $lib/vlc/plugins/. "$out/plugins/"
 cd "$out/plugins"
 rm -rf gui control plugins.dat notify visualization
 find video_output -type f ! -name 'libvmem_plugin.so' ! -name 'libvdummy_plugin.so' -delete
+# vaapi/ and vdpau/ stay: without them the pictures a graphics card decodes cannot be fetched, and the processor does it all.
+rm -f vdpau/libvdpau_display_plugin.so
 find . -name 'libxcb_*' -delete; find . -name 'libsd_journal*' -delete; find . -type d -empty -delete
 cd "$out"
 
@@ -45,6 +47,7 @@ chmod -R u=rwX,go=rX .
 # Without this list every start would open all plugins. It holds their dates, which the image keeps.
 $lib/vlc/vlc-cache-gen "$out/plugins"
 dpkg-query -W -f '${Package} ${Version}\n' libvlc5 libavcodec59 > VERSIONS
-for p in $(dpkg-query -W -f '${Package}\n' libvlc5 vlc-plugin-base libavcodec59); do mkdir -p "licenses/$p"; cp -L "/usr/share/doc/$p/copyright" "licenses/$p/"; done
-for f in deps/libvlc_pulse.so.0 plugins/codec/libavcodec_plugin.so plugins/demux/libmkv_plugin.so plugins/access/libaccess_mms_plugin.so plugins/audio_output/libpulse_plugin.so plugins/plugins.dat; do [ -e "$f" ] || { echo "not there: $f"; exit 1; }; done
+for p in $(dpkg-query -W -f '${Package}\n' libvlc5 vlc-plugin-base vlc-plugin-video-output libavcodec59); do mkdir -p "licenses/$p"; cp -L "/usr/share/doc/$p/copyright" "licenses/$p/"; done
+for f in deps/libvlc_pulse.so.0 plugins/codec/libavcodec_plugin.so plugins/codec/libvaapi_drm_plugin.so plugins/vaapi/libvaapi_filters_plugin.so \
+  plugins/vdpau/libvdpau_avcodec_plugin.so plugins/vdpau/libvdpau_chroma_plugin.so deps/libvlc_vdpau.so.0 plugins/demux/libmkv_plugin.so plugins/access/libaccess_mms_plugin.so plugins/audio_output/libpulse_plugin.so plugins/plugins.dat; do [ -e "$f" ] || { echo "not there: $f"; exit 1; }; done
 cat VERSIONS; echo "needs: $(find . -type f -name '*.so*' -exec objdump -T {} + 2>/dev/null | grep -o 'GLIBC_2\.[0-9]*' | sort -uV | tail -1)"; du -sh .

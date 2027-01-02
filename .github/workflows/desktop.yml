@@ -49,6 +49,7 @@ jobs:
           # Every picture carries its number: twelve black or white squares across the middle.
           squares=$(for k in $(seq 0 11); do echo -n ",drawbox=x=$((576 + k * 64)):y=508:w=64:h=64:t=fill:color=black,drawbox=x=$((576 + k * 64)):y=508:w=64:h=64:t=fill:color=white:enable='gte(mod(n,$((2 << k))),$((1 << k)))'"; done)
           ffmpeg -v error -f lavfi -i "testsrc2=s=1920x1080:r=60:d=45$squares" -c:v libx264 -preset veryfast -pix_fmt yuv420p out/distro-media/film60.mp4
+          ffmpeg -v error -f lavfi -i testsrc2=s=1920x1080:r=30:d=16 -c:v libx265 -preset ultrafast -x265-params log-level=error -pix_fmt yuv420p10le -tag:v hvc1 out/distro-media/film10.mp4
           sed 's/avc1/zzz1/g' out/distro-media/film.mp4 > out/distro-media/bad.mp4
       - name: Colour conversion without AVX2
         # As on an older PC; the Mac job runs the same on an Apple processor.
@@ -203,14 +204,14 @@ jobs:
             [ $a = real ] && export SETTINGS= || export SETTINGS="$PWD/out/software.json"
             rm -f out/shots/$a/shot-*; (sleep 3; bash .github/desktop/seen.sh "$PWD/out/shots/$a" film fullscreen > out/seen-$a.txt 2>&1) &
             rm -f out/busy-$a.txt; (for _ in $(seq 480); do [ -e out/shots/$a/shot-full60.png ] && break; sleep 0.25; done; sleep 4; top -l 2 -s 2 -n 9 -o cpu -stats command,cpu | tail -n 21 > out/busy-$a.txt) &
-            OPEN=1 REAL=1 LIMIT=150 bash .github/desktop/run.sh "$app/Contents/MacOS" out/real.txt out/shots/$a "$m/film.mp4" || bad=1
+            OPEN=1 REAL=1 LIMIT=165 bash .github/desktop/run.sh "$app/Contents/MacOS" out/real.txt out/shots/$a "$m/film.mp4" || bad=1
             wait; cat out/seen-$a.txt; grep 'PresentInterval\[' out/shots/$a/trace.log | tail -14 | cut -c1-600
             # Both films must be whole, but for a few pictures and what the machine misses by itself. Translated by Rosetta the
             # film only has to move.
-            n=0; while read -r x y; do n=$((n + 1)); [ $n -lt 3 ] && rate=30 || rate=60; echo "$a: $((y - x)) of $((rate * 6)) pictures in six seconds"
+            n=0; while read -r x y; do n=$((n + 1)); [ $n = 3 ] || [ $n = 4 ] && rate=60 || rate=30; echo "$a: $((y - x)) of $((rate * 6)) pictures in six seconds"
               [ $a = real-intel ] || [ $((y - x)) -ge $((rate * 6 - 6 - rate / 60 * own)) ] || { echo "$a: pictures are missing"; bad=1; }
             done < <(grep -a ' counts ' out/shots/$a/trace.log | sed 's/.*presented=\([0-9]*\).*/\1/' | paste - -)
-            [ $n = 4 ] || { echo "$a: not everything was played"; bad=1; }; echo "$a, during the film of 60:"; grep -v "^$" out/busy-$a.txt || true
+            [ $n = 5 ] || { echo "$a: not everything was played"; bad=1; }; echo "$a, during the film of 60:"; grep -v "^$" out/busy-$a.txt || true
             [ "$(awk '/: seen/ && $3 >= 10' out/seen-$a.txt | wc -l)" -eq 2 ] || { echo "$a: the film does not move as it should on the screen"; bad=1; }
           done
           exit $bad
