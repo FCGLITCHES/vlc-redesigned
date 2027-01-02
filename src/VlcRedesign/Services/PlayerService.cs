@@ -270,6 +270,7 @@ public sealed partial class PlayerService : IDisposable
         _judge.Tick += (_, _) => OnJudge();
         _oneThreadCheck.Tick += (_, _) => OnOneThreadCheck();
         _keepUp.Tick += (_, _) => OnKeepUp();
+        _gapWatch.Tick += (_, _) => OnGapWatch();
         _stereoHold.Tick += (_, _) => OnStereoHoldTick();
         _muteCheck.Tick += (_, _) => OnMuteCheck();
         _settle.Tick += (_, _) => OnSettleTick();
@@ -2104,7 +2105,8 @@ public sealed partial class PlayerService : IDisposable
     {
         _keepUpFrom = default;
         _behind = 0;
-        if (SystemFeatures.NativeVideo) _keepUp.Start();
+        (_gapTick, _gapFrom, _gapChecks) = (0, default, 0);
+        if (SystemFeatures.NativeVideo) { _keepUp.Start(); _gapWatch.Start(); }
         if (Load(path) is { } load && _lighter.TryGetValue(load, out int step) && !MediaOptions.Any(o => o.StartsWith(":avcodec-skiploopfilter=", StringComparison.Ordinal)))
             media.AddOption(":avcodec-skiploopfilter=" + (step == 1 ? 1 : 4));
     }
@@ -2140,6 +2142,50 @@ public sealed partial class PlayerService : IDisposable
         if (step >= 2) { _keepUp.Stop(); return; }
         _lighter[load] = step + 1;
         Diagnostics.Note(FormattableString.Invariant($"the processor is behind ({shown} of {due:0} pictures): lighter decoding, step {step + 1}"));
+        Reload();
+    }
+
+    // ---- after the whole app stood still ----
+    private readonly DispatcherTimer _gapWatch = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private long _gapTick;
+    private int _gapChecks;
+    private (long At, long Shown) _gapFrom;
+
+    /// <summary>
+    /// When the app stood still for a second or more (the computer slept, the process was suspended), libVLC's decoder
+    /// loses pictures in graphics memory for good if the converter takes them: 10-bit HEVC went on at 0 to 18 pictures a
+    /// second instead of 30 or 60, and a jump didn't help. Opening again at the same spot did, every time (2027-01-02).
+    /// Only looked at after such a gap: a film may well have long still passages with hardly any pictures.
+    /// </summary>
+    private void OnGapWatch()
+    {
+        if (State is PlaybackState.Idle or PlaybackState.Ended or PlaybackState.Error || _disposed) { _gapWatch.Stop(); return; }
+        long now = Environment.TickCount64, before = _gapTick;
+        _gapTick = now;
+        // Only the graphics card's pictures on the converter; libVLC's own output recovers by itself. Another route means
+        // opening again, which starts the timer.
+        if (NativeOutput && State == PlaybackState.Playing) { _gapWatch.Stop(); return; }
+        if (NativeOutput || _hardwareDecoder == null) { _gapChecks = 0; return; }
+        if (before != 0 && now - before > 1000) (_gapChecks, _gapFrom) = (5, default);
+        if (_gapChecks == 0) return;
+        // Two seconds of undisturbed playing at a time, five times, from a second after the gap, a jump or a pause: the pace
+        // can also sink bit by bit.
+        if (State != PlaybackState.Playing || _settling || Surface.External || now - LastSeekTick < 1000) { _gapFrom = default; return; }
+        if (_gapFrom.At == 0) { _gapFrom = (now + 1000, -1); return; }
+        if (now < _gapFrom.At) return;
+        if (_gapFrom.Shown < 0) { _gapFrom = (now, Surface.FramesShown); return; }
+        if (now - _gapFrom.At < 2000) return;
+        long shown = Surface.FramesShown - _gapFrom.Shown;
+        double rate = Current is { } path && FrameRates.GetValueOrDefault(path) is > 0 and var r ? r : 24;
+        double due = rate * Math.Min(1, _player.Rate) * (now - _gapFrom.At) / 1000;
+        if (shown >= due * .75)
+        {
+            _gapChecks--;
+            _gapFrom = (now, Surface.FramesShown);
+            return;
+        }
+        _gapChecks = 0;
+        Diagnostics.Note(FormattableString.Invariant($"after a standstill only {shown} of {due:0} pictures: opening again"));
         Reload();
     }
 
