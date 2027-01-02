@@ -121,6 +121,7 @@ jobs:
           - { name: fedora, image: 'fedora:latest' }
           - { name: debian, image: 'debian:13' }
           - { name: ubuntu, image: 'ubuntu:24.04' }
+          - { name: ubuntu-26, image: 'ubuntu:26.04' }
           - { name: tumbleweed, image: 'opensuse/tumbleweed:latest' }
     steps:
       - uses: actions/checkout@v4
@@ -133,6 +134,26 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "distro-${{ matrix.name }}", path: shots }
+
+  # The desktop's own file window, which is not part of the app and differs from one system to the next.
+  file-window:
+    needs: linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { version: ['24.04', '26.04'] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: linux-packages, path: packages }
+      - uses: actions/download-artifact@v4
+        with: { name: distro-media, path: . }
+      - run: tar xf distro-media.tar
+      - run: docker run --rm --security-opt seccomp=unconfined -v "$PWD:/w" -w /w ubuntu:${{ matrix.version }} bash .github/desktop/picker.sh packages/*.deb distro-media/film.mp4 shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "file-window-${{ matrix.version }}", path: shots }
 
   # After Linux, so a change that does not even run there costs no time here. One job makes both architectures.
   macos:
