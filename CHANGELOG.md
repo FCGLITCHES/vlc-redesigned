@@ -4,6 +4,8 @@
 
 - **10-bit films with an effect take half the work on Windows.** Turned, sharpened or reversed, 4K at 60 pictures a second came at 41 to 48 and now stays at 60.
 - **Films go on after the app stood still.** With an effect on, a 10-bit film could stay frozen or slow after the whole app had been suspended.
+- **A volume limit you can see.** Settings › Audio › Maximum volume stops the volume at 100% if you like. The volume meter is now full at your limit instead of about two thirds, and an explanation next to the setting says what louder than 100% does.
+- Switching to a profile with a higher volume limit no longer turns its volume down.
 
 ## 1.2.0 (Windows, Mac and Linux)
 

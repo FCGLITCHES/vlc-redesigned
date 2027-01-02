@@ -327,6 +327,8 @@ public partial class MainWindow
         var changed = before.Keys.Concat(values.Keys).Distinct()
             .Where(k => ProfileSnapshot.Includes(k) && Value(before, k) != Value(values, k)).ToList();
         _settings.General.Values = values;
+        // The limit first: the old profile's lower one would cut this one's volume.
+        ApplyGeneralSettings("audio.maxvolume");
         _player.Volume = s.Volume;
         ApplyVideoView();
         ApplyAdjust();
