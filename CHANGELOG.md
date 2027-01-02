@@ -31,6 +31,7 @@
 
 **Better pictures on Windows**
 
+- **Smooth after a jump as well.** After moving in a film, or opening it where you left off, up to half the pictures were left out for as long as it played: 4K at 60 a second came out at 29.
 - **Camera .mov files and ProRes play smoothly.** 10 and 12-bit 4:2:2 and 4:4:4 video showed about 7 of 60 pictures a second, as it does in VLC 3. It now plays at full speed, 4K60 included, with the right colours and contrast. 8-bit 4K60 screen recordings in 4:2:2 and 4:4:4, which reached 20 to 32, play at full speed as well.
 - **Brightness, contrast, saturation, hue and gamma give the right colours.** With the graphics card decoding, one of them was enough to turn 10-bit films solid green on a Radeon. 8-bit films got other colours than the setting asks for, and gamma did nothing. The graphics card still does the work, also for 4K60, and where it can't, the processor decodes the film while one of them is on.
 - **Videos from phones and webcams no longer get too much contrast.** Many of them use the full range of brightness, which libVLC 3 stretched once more: the darkest and brightest parts were lost. On a chart of 24 colours the largest error went from 18 to 4 steps of 255.

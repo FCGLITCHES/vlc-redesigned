@@ -959,17 +959,14 @@ public sealed partial class PlayerService : IDisposable
         _judged = null;
         _hardwareActive = !software && !choose && (chosen ?? SystemFeatures.HardwareDecoder) is not (":avcodec-hw=none" or "none");
         if (!_hardwareActive && SystemFeatures.SoftwareDecoding is { } plain) media.AddOption(plain);
-        // libVLC's hurry-up (skip and withhold pictures once the decoder runs late) never recovered 4K60 hardware decoding
-        // after a 600 ms stall: 13-14 pictures a second for as long as it played. Without it the late pictures are
-        // dropped by the video output and playback is back to 60 within a second. Kept for software decoding, where
-        // it is what lets an overloaded decoder catch up (tmp/validation/step07/stall-*). Asking for the graphics card does
-        // not mean it will decode: a kind of video it left to the processor before counts as software.
-        // Without it, though, every jump leaves the decoder skipping the pictures nothing else is made from, as only hurry-up
-        // resets that: 31 of 60 a second (2027-01-02). So Linux and Mac keep it, where stalls of up to 2 s did no harm, but
-        // for a film that is far too much for the computer (see OnJudge).
+        // libVLC's hurry-up (skip pictures once the decoder runs late) stays on. Without it every jump, and every film opened
+        // in the middle, leaves the decoder skipping the pictures nothing else is made from, as only hurry-up takes that back:
+        // 29 to 43 of 60 a second. It was off for the graphics card, as 4K60 once never recovered from a 600 ms stall; now it
+        // did after all of 18 stalls of 200 to 1500 ms (2027-01-02). Linux and Mac switch it off for a film that is far too
+        // much for the computer (see OnJudge).
         if (reason != PlayReason.Reload) _overloaded = null;
         _choosing = choose;
-        if (_overloaded == path || (!SystemFeatures.WatchesPace && _hardwareActive && !(VideoColor.Known(path) is { } seen && ProcessorKinds.Contains(seen.Kind)))) media.AddOption(":no-avcodec-hurry-up");
+        if (_overloaded == path) media.AddOption(":no-avcodec-hurry-up");
         LightenDecoding(media, path);
         if (SystemFeatures.WatchesPace && !choose && _overloaded != path) { (_judged, _judgeTick, _farBehind) = (path, 0, 0); _judge.Start(); }
         _hardwareDecoder = null;
