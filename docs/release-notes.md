@@ -4,7 +4,13 @@
 - **Linux and Mac:** 10-bit films need less work, 4K on Linux uses the graphics card (Intel, AMD), the graphics card also makes the colours, and the app opens in about half the time.
 - **Mac:** take the download for your processor.
 - **Linux:** the AppImage runs without VLC installed, and sound and full screen were checked on Arch, Fedora, Debian, Ubuntu and openSUSE with GNOME.
+- **Windows:** brightness, contrast, saturation, hue and gamma give the right colours. On a Radeon card one of them could turn 10-bit films solid green, and gamma did nothing. Settings saved from last time are on the first film too.
+- **Windows:** videos from phones and webcams keep their contrast, HDR films look right on normal screens, and camera .mov files and ProRes play smoothly.
+- **Windows:** much less memory for 4K films, and far less work on computers without a graphics card.
+- **Everywhere on a computer:** smooth after a jump as well. After moving in a film, or opening it where you left off, up to half the pictures were left out for as long as it played.
 - **Everywhere:** the app finds new versions itself. A button downloads, checks and installs them.
+
+**New: telemetry, on by default.** The app counts which features are used and where errors happen, with a random number instead of a name. Never file names, links or searches. It tells you before anything is sent, and you can turn it off there or later under Settings → Privacy. [What is sent](https://vlc.youssefbenaida.com/privacy)
 
 If you have 1.1.1 or older, install this one by hand once. After that the app updates itself.
 
