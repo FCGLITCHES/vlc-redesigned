@@ -2,12 +2,12 @@
 
 <p align="center">
 <br>
-<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.1/vlc-redesigned-1.1.1-win64-setup.exe"><img src="docs/media/get-windows.webp" alt="Get it for Windows: installer, Windows 10 and 11" width="32%"></a>
-<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.1/vlc-redesigned-1.1.1-macos-arm64.dmg"><img src="docs/media/get-mac.webp" alt="Get it for Mac: Apple silicon, macOS 14 and later" width="32%"></a>
-<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.1/vlc-redesigned_1.1.1_amd64.deb"><img src="docs/media/get-linux.webp" alt="Get it for Linux: .deb for Ubuntu 24.04" width="32%"></a>
-<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.1/vlc-redesigned-0.4.0-android.apk"><img src="docs/media/get-android.webp" alt="Get it for Android: APK for phones and TV, Android 8 and later" width="32%"></a>
-<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/download/v1.1.1/vlc-redesigned-1.1.1-win64.zip"><img src="docs/media/get-zip.webp" alt="Portable zip for Windows, nothing to install" width="32%"></a>
-<a href="https://github.com/FCGLITCHES/vlc-redesigned/releases/tag/v1.1.1"><img src="docs/media/get-more.webp" alt="More downloads: AppImage, Intel Mac, checksums" width="32%"></a>
+<a href="https://vlc.youssefbenaida.com/download/windows?ref=github"><img src="docs/media/get-windows.webp" alt="Get it for Windows: installer, Windows 10 and 11" width="32%"></a>
+<a href="https://vlc.youssefbenaida.com/download/mac?ref=github"><img src="docs/media/get-mac.webp" alt="Get it for Mac: Apple silicon, macOS 14 and later" width="32%"></a>
+<a href="https://vlc.youssefbenaida.com/download/linux?ref=github"><img src="docs/media/get-linux.webp" alt="Get it for Linux: .deb for Ubuntu 24.04" width="32%"></a>
+<a href="https://vlc.youssefbenaida.com/download/android?ref=github"><img src="docs/media/get-android.webp" alt="Get it for Android: APK for phones and TV, Android 8 and later" width="32%"></a>
+<a href="https://vlc.youssefbenaida.com/download/windows-zip?ref=github"><img src="docs/media/get-zip.webp" alt="Portable zip for Windows, nothing to install" width="32%"></a>
+<a href="https://vlc.youssefbenaida.com/?ref=github#download"><img src="docs/media/get-more.webp" alt="More downloads: AppImage, Intel Mac, checksums" width="32%"></a>
 </p>
 
 <p align="center">
