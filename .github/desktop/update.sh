@@ -3,7 +3,7 @@
 #   update.sh PROGRAM NEW_PACKAGES OUT_FOLDER
 set -eu
 here=$(cd "$(dirname "$0")" && pwd); program=$1; packages=$2; mkdir -p "$3/settings"; out=$(cd "$3" && pwd)
-echo '{ "TelemetryShown": true }' > "$out/settings/settings.json"
+echo '{ "TelemetryShown": true, "TelemetryDeviceShown": true }' > "$out/settings/settings.json"
 python3 "$here/update-server.py" 9.9.9 "$packages" "$out/reports.jsonl" & server=$!; trap 'kill $server' EXIT; sleep 2
 export VLC_REDESIGN_SETTINGS_DIR="$out/settings" VLC_REDESIGN_TRACE="$out" VLC_REDESIGN_SCRIPT="$here/update.txt" VLC_REDESIGN_LIBVLCOPTS="--aout=adummy"
 export VLC_REDESIGN_UPDATES=http://127.0.0.1:8123/latest VLC_REDESIGN_SITE=http://127.0.0.1:8123

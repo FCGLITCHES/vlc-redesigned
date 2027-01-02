@@ -209,6 +209,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Plays [queue] starting at [index], resuming that item where it was left off. */
     fun play(queue: List<MediaEntry>, index: Int = 0, shuffle: Boolean = false, open: Boolean = true) {
+        looked.clear()
+        begin(queue, index, shuffle, open)
+    }
+
+    private fun begin(queue: List<MediaEntry>, index: Int = 0, shuffle: Boolean = false, open: Boolean = true) {
         if (queue.isEmpty()) return
         val i = index.coerceIn(queue.indices)
         val first = queue[i]
@@ -285,7 +290,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         play(listOf(entry))
     }
 
-    /** Addresses already looked at, so that one that fails again is left alone. */
+    /** Addresses already looked at since the user opened something, so that lists leading to each other come to an end. */
     private val looked = HashSet<String>()
 
     /** An address that isn't a stream itself is often a list of them (TV channels, radio), or a stream that doesn't say so. */
@@ -298,10 +303,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             when (found) {
                 is Streams.Found.Channels -> {
                     Usage.count("play.list")
-                    play(found.list.map { (title, url) -> MediaRepository.stream(url, title, isVideo = null) })
+                    begin(found.list.map { (title, url) -> MediaRepository.stream(url, title, isVideo = null) })
                     toast(if (found.all > found.list.size) "The first ${found.list.size} of ${found.all} channels are in the queue" else "${found.list.size} items are in the queue")
                 }
-                Streams.Found.Hls -> play(listOf(entry.copy(mimeType = MimeTypes.APPLICATION_M3U8)))
+                Streams.Found.Hls -> begin(listOf(entry.copy(mimeType = MimeTypes.APPLICATION_M3U8)))
                 Streams.Found.WebPage -> player.show(fault, "This address leads to a web page, not to a video or stream")
                 null -> player.show(fault)
             }
