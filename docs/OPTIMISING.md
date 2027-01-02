@@ -13,7 +13,8 @@ A 1080p film at 60 pictures a second shows all of them on an ordinary computer *
 3. **Let it play for at least 6 seconds first.** The decoder fills its buffer at the start, and a short run blames the wrong part.
 4. **Look at the picture as well.** Faster and wrong is not faster. Check HDR, a turned film, subtitles and an odd size.
 5. **Repeat a surprising result.** One lost picture in 300 on a shared test machine can be the machine. Two runs in a row are the player.
-6. **Keep what you learn** in the table below, with the numbers.
+6. **Compare players on the same machine, one after another.** GitHub's machines differ so much that one player showed 29 pictures a second on one and 57 on another.
+7. **Keep what you learn** in the table below, with the numbers.
 
 ## How to measure
 
@@ -42,14 +43,14 @@ A 1080p film at 60 pictures a second shows all of them on an ordinary computer *
 | Windows, no graphics card | 60 of 60 with 0.4 to 0.5 cores (was 2.3 to 2.6), also with two processor threads | Sharpening: about 46 of 60 on a Ryzen 5 5600H |
 | Windows, graphics in the processor | 4K60 HDR without a skipped picture, graphics 17 % busy (Ryzen 7 7800X3D) | Older and weaker chips not measured |
 | Windows, graphics card | 0.13 cores (RTX 3060 Laptop) | 8K60 doesn't play |
-| Linux, no graphics card | All pictures, or all but one or two in 300 | KDE, NVIDIA's driver and real computers not tried. On Arch and openSUSE some pictures are shown for less than 9 ms |
-| Mac, Apple silicon | 358 of 360 in six seconds | 343 to 349 without hardware decoding. No real Mac tried |
-| Mac, Intel app on Apple silicon | 249 to 264 of 360 | Use the Apple silicon app. No Intel Mac tried |
-| Android and Android TV | Plays 1080p60 on the emulator | Not measured at all |
+| Linux, no graphics card | 60 of 60 with 0.5 to 0.8 cores on three test machines. VLC 3, Vela, KuchiSofts and Hakone showed 29 to 60 there, with 2.0 to 3.1 cores | KDE, NVIDIA's driver and real computers not tried. On Arch and openSUSE some pictures are shown for less than 9 ms |
+| Mac, Apple silicon | 336 to 360 of 360 in six seconds, depending on how busy the test machine is | The slow runs. No real Mac tried |
+| Mac, Intel app on Apple silicon | 351 to 352 of 360 | Use the Apple silicon app. No Intel Mac tried |
+| Android and Android TV | Films go straight to the screen | Speed not measured on a real device |
 
 ## What to do next
 
-1. **Android.** Measure dropped pictures, start time and memory for 1080p60 and 4K on an older phone and a cheap TV box. The player draws into a `TextureView`, needed for snapshots and filters. A `SurfaceView` costs less, so try using it while no filter is on.
+1. **Android.** Films now go straight to the screen (`SurfaceView`); only a turned, flipped or recoloured picture is drawn by the app (`TextureView`). In eight seconds of a 60 fps film the app drew 2 to 4 frames instead of 61 to 99. Next: measure dropped pictures, start time and memory for 1080p60 and 4K on an older phone and a cheap TV box. The emulator can't show speed: it manages about 8 pictures a second of a 60 fps film either way.
 2. **Linux on real computers.** An Intel or AMD laptop first, then NVIDIA, on GNOME and KDE.
 3. **A real Mac**, Apple silicon first, then Intel.
 4. **Sharpening without a graphics card** on Windows. It is the only filter path still below full speed.

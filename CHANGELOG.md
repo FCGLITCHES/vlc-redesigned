@@ -45,6 +45,8 @@
 
 - **Updates from inside the app.** A new version is downloaded on Wi-Fi and installed when you tap **Update**, on Home or in About. Android asks once whether VLC may install apps.
 - **Streams from your own network work on Android 17**, which blocks them until you allow it. The app now asks when you open one.
+- **Films take less work.** They go straight to the screen now. The app used to draw every picture once more, and still does while you turn, flip or recolour one.
+- **Snapshots have the film's full size** instead of the size it has on your screen.
 - An **About** page, with **Donate**.
 - **Telemetry**, on by default, with the same notice first and a switch in the settings.
 
