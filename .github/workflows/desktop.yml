@@ -150,7 +150,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: distro-media, path: . }
       - run: tar xf distro-media.tar
-      - run: docker run --rm --security-opt seccomp=unconfined -v "$PWD:/w" -w /w ubuntu:${{ matrix.version }} bash .github/desktop/picker.sh packages/*.deb distro-media/film.mp4 shots
+      # GTK on 26.04 loads its icons in a sandbox of its own (bwrap), which a container normally may not make; without it GTK gives up.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - run: docker run --rm --privileged -v "$PWD:/w" -w /w ubuntu:${{ matrix.version }} bash .github/desktop/picker.sh packages/*.deb distro-media/film.mp4 shots
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "file-window-${{ matrix.version }}", path: shots }
