@@ -21,6 +21,8 @@ internal static class Program
     private static int Main(string[] args)
     {
         if (args is ["--prepare"]) return Warmup.Prepare();
+        if (args is ["--register"]) { DefaultPlayer.Register(); return 0; }
+        if (args is ["--unregister"]) { DefaultPlayer.Unregister(); return 0; }
         if (args is [Updater.ReplaceArg, var folder, var oldProcess]) return Updater.Replace(folder, oldProcess);
         Diagnostics.Mark("Main");
         // A test instance (isolated settings folder) neither takes nor answers the single-instance pipe, so it can

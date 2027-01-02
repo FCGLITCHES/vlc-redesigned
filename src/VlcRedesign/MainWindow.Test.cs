@@ -597,6 +597,22 @@ public partial class MainWindow
                     await Task.Delay(600);
                     Diagnostics.Note($"opendialog {arg}: {OpenUiCounts()}");
                     break;
+                case "welcome":
+                    // welcome | welcome default: the steps of the first start, or only the one about the default player.
+                    _ = Dispatcher.BeginInvoke(() => { if (arg == "default") WelcomeDialog.ShowDefaultPlayer(this, _settings); else ShowWelcome(); });
+                    await Task.Delay(600);
+                    break;
+                case "welcomestep":
+                    OwnedWindows.OfType<WelcomeDialog>().First().Go((int)Num());
+                    await Task.Delay(400);
+                    break;
+                case "makedefault":
+                    // makedefault video | music: what the step's button does. Changes the system it runs on.
+                    Diagnostics.Note($"makedefault {arg}: {await DefaultPlayer.Choose(arg == "video")}");
+                    break;
+                case "defaults":
+                    Diagnostics.Note("defaults: " + string.Join(", ", MediaFormats.Video.Concat(MediaFormats.Audio).Select(e => $"{e}={DefaultPlayer.Opens(e)}")));
+                    break;
                 case "usagedialog":
                     _ = Dispatcher.BeginInvoke(() => { Diagnostics.Note("telemetry turned off: " + UsageDialog.TurnedOff(this, again: _settings.TelemetryShown)); });
                     await Task.Delay(600);
@@ -664,9 +680,6 @@ public partial class MainWindow
                     RenderShot(shotOf.Length > 2 ? Root : (FrameworkElement)front.Content, shotOf[0], shotOf.Length > 1 ? double.Parse(shotOf[1], Inv) : 1);
                     break;
                 }
-                case "welcome":
-                    Dispatcher.BeginInvoke(ShowWelcome);
-                    break;
                 case "tvdialog":
                     Dispatcher.BeginInvoke(AddTvSource);
                     break;

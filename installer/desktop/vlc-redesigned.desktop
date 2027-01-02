@@ -9,4 +9,4 @@ Terminal=false
 Categories=AudioVideo;Player;Video;Audio;
 Keywords=Player;Video;Music;Audio;Playlist;Stream;
 StartupWMClass=VlcRedesign
-MimeType=video/mp4;video/x-matroska;video/webm;video/x-msvideo;video/quicktime;video/mpeg;video/mp2t;video/ogg;video/x-ms-wmv;video/x-flv;video/3gpp;video/3gpp2;video/vnd.rn-realvideo;video/x-m4v;audio/mpeg;audio/flac;audio/ogg;audio/x-vorbis+ogg;audio/opus;audio/mp4;audio/x-m4b;audio/aac;audio/x-wav;audio/wav;audio/x-aiff;audio/x-ms-wma;audio/x-matroska;audio/midi;audio/ac3;audio/x-ape;audio/x-wavpack;application/vnd.apple.mpegurl;audio/x-mpegurl;audio/x-scpls;application/xspf+xml;application/ogg;
+MimeType=video/mp4;video/x-matroska;video/webm;video/x-msvideo;video/quicktime;video/mpeg;video/mp2t;video/ogg;video/x-ms-wmv;video/x-flv;video/3gpp;video/3gpp2;video/vnd.rn-realvideo;video/x-m4v;audio/mpeg;audio/flac;audio/ogg;audio/x-vorbis+ogg;audio/opus;audio/x-opus+ogg;audio/mp4;audio/x-m4b;audio/aac;audio/x-wav;audio/wav;audio/vnd.wave;audio/x-aiff;audio/x-ms-wma;audio/x-matroska;audio/midi;audio/ac3;audio/x-ape;audio/x-wavpack;application/vnd.apple.mpegurl;audio/x-mpegurl;audio/x-scpls;application/xspf+xml;application/ogg;

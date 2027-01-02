@@ -54,7 +54,9 @@ object Usage {
     @Synchronized
     fun follow(context: Context, settings: Settings) {
         app = context.applicationContext
-        val allowed = settings.telemetry && settings.telemetryShown
+        // An emulator is somebody's test, not a person: it only reports to a test server.
+        val test = Build.HARDWARE in setOf("ranchu", "goldfish") && BuildConfig.SITE == "https://vlc.youssefbenaida.com"
+        val allowed = settings.telemetry && settings.telemetryShown && !test
         device = if (allowed && settings.telemetryDeviceShown) device ?: runCatching { describe() }.getOrNull() else null
         if (allowed == (report != null)) return
         timer?.cancel(false)

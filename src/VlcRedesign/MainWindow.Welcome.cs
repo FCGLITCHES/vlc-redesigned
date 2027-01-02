@@ -12,6 +12,7 @@ public partial class MainWindow
     private void InitWelcome()
     {
         FollowTelemetry();
+        Task.Run(DefaultPlayer.Keep);
         ContentRendered += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, async () =>
         {
             if (_settings.Reopen is { Length: > 0 } playing)
@@ -35,13 +36,23 @@ public partial class MainWindow
 
     private void ShowWelcome()
     {
-        WelcomeDialog.Show(this, _settings, video => { if (video) AddVideoFolder(); else AddMusicFolder(); });
+        // Closed before the step that says so, telemetry waits for the next start, which tells about it on its own.
+        bool told = WelcomeDialog.Show(SettingsOrThis, _settings, AddWelcomeFolder, first: _settings.FirstRun);
         _settings.FirstRun = false;
-        _settings.TelemetryShown = _settings.TelemetryDeviceShown = true;
+        if (told) _settings.TelemetryShown = _settings.TelemetryDeviceShown = true;
         _settings.Save();
         FollowTelemetry();
         RenderLibrary();
         if (Tone.Wanted(G.Get("general.theme")) != Tone.Light) RestartApp();
+    }
+
+    private Window SettingsOrThis => _settingsWindow is { IsVisible: true } s ? s : this;
+
+    private bool AddWelcomeFolder(bool video)
+    {
+        var folders = PickFolders(video ? "Add Video Folder" : "Add Music Folder");
+        AddFoldersTo(video, folders);
+        return folders.Length > 0;
     }
 
     /// <summary>Telemetry is on unless it was turned off, but nothing is counted or sent before the user was told about it.</summary>

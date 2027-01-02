@@ -128,8 +128,11 @@ fun App(vm: AppViewModel) {
         permissionLauncher.launch(mediaPermissions(tv))
     }
 
+    // Those who had the app before it had a welcome were told about telemetry instead.
+    val welcome = !vm.settings.welcomed && !vm.settings.telemetryShown
     LaunchedEffect(Unit) {
-        if (!hasMediaPermission(context)) {
+        // The welcome says what it is for before Android asks.
+        if (!welcome && !hasMediaPermission(context)) {
             permissionLauncher.launch(mediaPermissions(tv))
         }
     }
@@ -153,6 +156,15 @@ fun App(vm: AppViewModel) {
 
     val canGoBack = vm.stack.isNotEmpty() || vm.tab != Tab.Home || vm.videoFolder.isNotEmpty()
     BackHandler(enabled = !vm.playerOpen && canGoBack) { vm.back() }
+
+    // A first start that came with a file is for watching that file; the welcome comes after it.
+    if (welcome && !(vm.playerOpen && ps.hasMedia)) {
+        Box(Modifier.fillMaxSize()) {
+            WelcomeScreen(vm, onAllowAccess = allowAccess)
+            AppToast(vm, Modifier.align(Alignment.BottomCenter))
+        }
+        return
+    }
 
     val page = remember { FocusRequester() }
     val screen: @Composable (PaddingValues) -> Unit = { padding ->

@@ -48,9 +48,14 @@ Type: files; Name: "{app}\libvlc\win-x64\plugins\plugins.dat"
 [Run]
 ; The slow part of a first start, done here while there is a progress window to look at.
 Filename: "{app}\VlcRedesign.exe"; Parameters: "--prepare"; StatusMsg: "Getting ready for the first start..."; Flags: runhidden
+; Tells Windows which files the player opens. What opens them now stays as it is until the user changes it.
+Filename: "{app}\VlcRedesign.exe"; Parameters: "--register"; Flags: runhidden
 Filename: "{app}\VlcRedesign.exe"; Description: "Open VLC Redesigned"; Flags: nowait postinstall skipifsilent
 ; The app updating itself runs this installer with /SILENT /UPDATE=1 and expects to be opened again.
 Filename: "{app}\VlcRedesign.exe"; Flags: nowait; Check: Updating
+
+[UninstallRun]
+Filename: "{app}\VlcRedesign.exe"; Parameters: "--unregister"; Flags: runhidden; RunOnceId: "FileTypes"
 
 [Code]
 function Updating: Boolean;

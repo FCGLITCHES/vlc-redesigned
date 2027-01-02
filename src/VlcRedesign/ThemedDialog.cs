@@ -28,6 +28,7 @@ public class ThemedDialog : Window
     private readonly Border _cancel;
     private readonly TextBlock _saveText;
     private readonly TextBlock _cancelText;
+    private readonly ContentControl _footerMiddle = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private bool _canSave = true;
 
     protected ThemedDialog(Window owner, string title, double width, string save = "Save")
@@ -68,9 +69,10 @@ public class ThemedDialog : Window
         grid.Children.Add(_body);
 
         var footer = new Grid { Margin = new Thickness(20, 40, 20, 20) };
-        _cancel = Button("Cancel", Kit.Frozen("#1B1B1B"), Kit.Fg2, OnCancel, out _cancelText);
+        _cancel = Button("Cancel", Kit.Frozen("#1B1B1B"), Kit.Fg2, () => OnCancelButton(), out _cancelText);
         _cancel.HorizontalAlignment = HorizontalAlignment.Left;
         footer.Children.Add(_cancel);
+        footer.Children.Add(_footerMiddle);
         _save = Button(save, (Brush)Application.Current.FindResource("Brush.BG.AccentBright"), Kit.Accent, () =>
         {
             if (_canSave) OnSave();
@@ -122,6 +124,12 @@ public class ThemedDialog : Window
     protected virtual void OnSave() => DialogResult = true;
 
     protected virtual void OnCancel() => DialogResult = false;
+
+    /// <summary>The button on the left, which a dialog of several steps uses to go back. Closing the window is always <see cref="OnCancel"/>.</summary>
+    protected virtual void OnCancelButton() => OnCancel();
+
+    /// <summary>Something small between the two buttons.</summary>
+    protected UIElement FooterMiddle { set => _footerMiddle.Content = value; }
 
     /// <summary>Whether a click elsewhere in the app may cancel the dialog (not while it is busy with work).</summary>
     protected virtual bool CanLightDismiss => true;
