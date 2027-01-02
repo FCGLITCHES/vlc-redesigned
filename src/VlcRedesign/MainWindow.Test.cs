@@ -441,6 +441,11 @@ public partial class MainWindow
                 case "framewatch":
                     FrameWatch(arg);
                     break;
+                case "meterat":
+                    // meterat X: what pressing the volume meter X pixels from its left edge does.
+                    Volume.SetFromX(Num());
+                    Diagnostics.Note($"meterat {arg}: volume={_player.Volume} meter={Volume.Volume} limit={Volume.Maximum}");
+                    break;
                 case "wheel":
                     await RealWheel(arg);
                     break;

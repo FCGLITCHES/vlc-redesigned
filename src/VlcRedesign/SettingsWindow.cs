@@ -474,7 +474,7 @@ public sealed class SettingsWindow : Window
         Choice("Output device", "audio.device", ["System default", .. (AudioDevices?.Invoke() ?? [])]);
         Choice("Speaker setup", "audio.speakers", ["Automatic", "Mono", "Stereo"]);
         Section("Volume");
-        Slider("Maximum volume", "audio.maxvolume", 100, 200, 5, 25, ["100%", "150%", "200%"]);
+        Slider("Maximum volume", "audio.maxvolume", 100, 200, 5, 25, ["100%", "150%", "200%"], info: true);
         Row("Startup volume", StartupVolume());
         Input("Volume step", "audio.step");
         Section("Loudness");
@@ -703,6 +703,7 @@ public sealed class SettingsWindow : Window
         ["Enable audio"] = "When off, VLC plays videos silently.",
         ["Output device"] = "The speakers or headphones VLC plays through. System default follows the Windows setting.",
         ["Speaker setup"] = "Mixes the sound for your speakers, for example Stereo for multichannel films on two speakers.",
+        ["Maximum volume"] = "The volume never goes above this. 100% is as loud as the file itself; louder helps with quiet videos but can distort the sound.",
         ["Startup volume"] = "The volume VLC starts at, instead of where you last left it.",
         ["Volume step"] = "How much the volume changes with each key press or scroll, in percent.",
         ["Normalize loudness"] = "Evens out volume between quiet and loud files so you don't need to keep adjusting.",

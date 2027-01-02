@@ -80,6 +80,7 @@ public partial class MainWindow
         if (All("audio.maxvolume"))
         {
             _player.MaxVolume = (int)Math.Clamp(G.Num("audio.maxvolume", 200), 100, 200);
+            Volume.Maximum = _player.MaxVolume;
             if (_player.Volume > _player.MaxVolume) _player.Volume = _player.MaxVolume;
         }
         if (All("audio.device") && G.Get("audio.device") is var device)

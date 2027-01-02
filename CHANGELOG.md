@@ -4,6 +4,8 @@
 
 - **10-bit films with an effect take half the work on Windows.** Turned, sharpened or reversed, 4K at 60 pictures a second came at 41 to 48 and now stays at 60.
 - **Films go on after the app stood still.** With an effect on, a 10-bit film could stay frozen or slow after the whole app had been suspended.
+- **A volume limit you can see.** Settings › Audio › Maximum volume stops the volume at 100% if you like. The volume meter is now full at your limit instead of about two thirds, and an explanation next to the setting says what louder than 100% does.
+- Switching to a profile with a higher volume limit no longer turns its volume down.
 - **A file window that doesn't open says why.** On a Linux desktop without a file picker for apps, Open File looked like a button that does nothing. Files on a server opened in the file manager now play too.
 - **Linux: Open File and Open Folder start in your Videos**, or at home when there are none. They started at "Recent", which is often empty, so there was nothing to choose.
 - **A folder with nothing to play in it says so** instead of doing nothing.

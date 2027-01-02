@@ -7,12 +7,18 @@ namespace VlcRedesign.Controls;
 /// <summary>
 /// Figma "volume" component (88x28): a dark wedge with a green→red gradient wedge revealed from the left.
 /// Shapes, gradient stops and the per-level reveal widths (0%–200%) are taken from the component's variants.
+/// With a lower <see cref="Maximum"/> the scale is stretched, so the limit always fills the wedge and every level
+/// keeps its own colour: at a limit of 100% there is no red.
 /// </summary>
 public sealed class VolumeMeter : DrawnElement
 {
     public static readonly DependencyProperty VolumeProperty = DependencyProperty.Register(
         nameof(Volume), typeof(double), typeof(VolumeMeter),
         new FrameworkPropertyMetadata(100d, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty MaximumProperty = DependencyProperty.Register(
+        nameof(Maximum), typeof(double), typeof(VolumeMeter),
+        new FrameworkPropertyMetadata(200d, FrameworkPropertyMetadataOptions.AffectsRender));
 
     // Variant level (%) → reveal width in px, from the component's mask sizes.
     private static readonly (double Level, double Width)[] Reveal =
@@ -33,7 +39,7 @@ public sealed class VolumeMeter : DrawnElement
 
     private static readonly Brush TrackBrush = FreezeBrush(new SolidColorBrush(Tone.Of(0x09, 0x09, 0x09)));
     private static readonly Brush ShadeBrush = FreezeBrush(new SolidColorBrush(Color.FromArgb(0x33, 0, 0, 0)));
-    private static readonly Brush GradientBrush = Brushwork.LinearAt(
+    private static Brush Gradient(double stretch) => Brushwork.LinearAt(
         [
             new GradientStop(Color.FromRgb(0x95, 0xD3, 0x18), 0),
             new GradientStop(Color.FromRgb(0xB2, 0xA9, 0x18), 0.578809),
@@ -41,7 +47,10 @@ public sealed class VolumeMeter : DrawnElement
             new GradientStop(Color.FromRgb(0xFF, 0x37, 0x37), 1),
         ],
         // Gradient line x1=-2.5 → x2=87.5 in the 86px wedge's space, offset by its 1.5px placement.
-        new Point(-1, 0), new Point(89, 0));
+        new Point(-1 * stretch, 0), new Point(89 * stretch, 0));
+
+    private Brush _gradient = Gradient(1);
+    private double _gradientStretch = 1;
 
     public VolumeMeter()
     {
@@ -50,7 +59,7 @@ public sealed class VolumeMeter : DrawnElement
         Cursor = Cursors.Hand;
     }
 
-    /// <summary>Raised when the user changes the level (0–200).</summary>
+    /// <summary>Raised when the user changes the level (0–<see cref="Maximum"/>).</summary>
     public event EventHandler<double>? VolumeChanging;
 
     /// <summary>Volume in percent, 0–200 (VLC allows amplification above 100).</summary>
@@ -60,11 +69,22 @@ public sealed class VolumeMeter : DrawnElement
         set => SetValue(VolumeProperty, value);
     }
 
+    /// <summary>The level at the right edge: Settings › Audio "Maximum volume", 100–200.</summary>
+    public double Maximum
+    {
+        get => (double)GetValue(MaximumProperty);
+        set => SetValue(MaximumProperty, value);
+    }
+
+    private double Stretch => Reveal[^1].Width / WidthFor(Maximum);
+
     protected override void OnRender(DrawingContext dc)
     {
+        double stretch = Stretch;
+        if (stretch != _gradientStretch) (_gradient, _gradientStretch) = (Gradient(stretch), stretch);
         dc.DrawGeometry(TrackBrush, null, Track);
-        dc.PushClip(new RectangleGeometry(new Rect(0, -2, WidthFor(Volume), 32)));
-        dc.DrawGeometry(GradientBrush, null, Level);
+        dc.PushClip(new RectangleGeometry(new Rect(0, -2, Math.Min(Reveal[^1].Width, WidthFor(Volume) * stretch), 32)));
+        dc.DrawGeometry(_gradient, null, Level);
         dc.DrawGeometry(ShadeBrush, null, Level);
         dc.Pop();
     }
@@ -92,11 +112,11 @@ public sealed class VolumeMeter : DrawnElement
         e.Handled = true;
     }
 
-    private void SetFromX(double x) => Change(LevelFor(x));
+    internal void SetFromX(double x) => Change(LevelFor(x / Stretch));
 
     private void Change(double level)
     {
-        Volume = Math.Clamp(Math.Round(level), 0, 200);
+        Volume = Math.Clamp(Math.Round(level), 0, Maximum);
         VolumeChanging?.Invoke(this, Volume);
     }
 
